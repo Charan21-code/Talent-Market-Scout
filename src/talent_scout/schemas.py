@@ -38,6 +38,10 @@ class ClarificationCheck(BaseModel):
         default=None,
         description="When is_clear is True, 2-letter ISO country code (e.g. 'us', 'in', 'gb', 'ca', 'au').",
     )
+    expected_skills: list[str] = Field(
+        default_factory=list,
+        description="When is_clear is True, 12 to 20 canonical technical/domain skills relevant to this role.",
+    )
 
 
 class SearchPlan(BaseModel):
@@ -66,6 +70,10 @@ class SearchPlan(BaseModel):
         description="Target number of postings to gather.",
     )
     rationale: str = Field(description="Brief explanation of the search strategy.")
+    expected_skills: list[str] = Field(
+        default_factory=list,
+        description="12 to 20 canonical technical/domain skills relevant to this role.",
+    )
 
 
 class PostingExtraction(BaseModel):

@@ -57,8 +57,37 @@ SKILL_SYNONYMS: dict[str, str] = {
     "java": "Java",
     "c++": "C++",
     "golang": "Go",
-    "go": "Go",
-    "r": "R",
+    "r studio": "R",
+    "rstudio": "R",
+    "r programming": "R",
+    "verilog": "Verilog",
+    "systemverilog": "SystemVerilog",
+    "vhdl": "VHDL",
+    "fpga": "FPGA",
+    "asic": "ASIC",
+    "rtl": "RTL",
+    "pcb": "PCB Design",
+    "pcb design": "PCB Design",
+    "pcb layout": "PCB Design",
+    "altium": "Altium Designer",
+    "cadence": "Cadence",
+    "matlab": "MATLAB",
+    "simulink": "Simulink",
+    "embedded c": "Embedded C",
+    "rtos": "RTOS",
+    "freertos": "RTOS",
+    "firmware": "Firmware",
+    "spi": "SPI",
+    "i2c": "I2C",
+    "uart": "UART",
+    "can bus": "CAN",
+    "soc": "SoC",
+    "autocad": "AutoCAD",
+    "solidworks": "SolidWorks",
+    "labview": "LabVIEW",
+    "arm": "ARM",
+    "microcontroller": "Microcontrollers",
+    "microcontrollers": "Microcontrollers",
     "looker": "Looker",
     "airflow": "Apache Airflow",
     "apache airflow": "Apache Airflow",
@@ -176,6 +205,10 @@ _SKILL_PATTERNS: list[tuple[re.Pattern[str], str]] = [
         canonical,
     )
     for variant, canonical in sorted(SKILL_SYNONYMS.items(), key=lambda kv: len(kv[0]), reverse=True)
+] + [
+    # Match uppercase standalone 'R' (never 'R&D' / 'R & D') and 'Go' only in technical context
+    (re.compile(r"(?<![A-Za-z0-9&/])R(?![A-Za-z0-9]|\s*&\s*D)"), "R"),
+    (re.compile(r"(?<![A-Za-z0-9])Go(?=\s*(?:lang|programming|,|/|\)))"), "Go"),
 ]
 
 _SENIORITY_RULES: list[tuple[re.Pattern[str], str]] = [
@@ -245,7 +278,10 @@ def _extract_text_salary(text: str) -> tuple[Optional[float], Optional[float], O
     return None, None, None
 
 
-def extract_posting_deterministic(posting: dict[str, Any]) -> dict[str, Any]:
+def extract_posting_deterministic(
+    posting: dict[str, Any],
+    extra_skills: Optional[list[str]] = None,
+) -> dict[str, Any]:
     """Extract skills, seniority, work mode, and explicit text salaries with zero LLM tokens."""
     title = (posting.get("title") or "").strip()
     desc = (posting.get("description") or "").strip()
@@ -253,7 +289,19 @@ def extract_posting_deterministic(posting: dict[str, Any]) -> dict[str, Any]:
 
     skills: list[str] = []
     seen_skills: set[str] = set()
-    for pat, canon in _SKILL_PATTERNS:
+
+    # Combine role-tailored LLM skills (checked first) with baseline SKILL_PATTERNS
+    extra_patterns: list[tuple[re.Pattern[str], str]] = []
+    for raw in extra_skills or []:
+        cleaned = re.sub(r"\s+", " ", str(raw or "").strip())
+        if len(cleaned) <= 1 or cleaned.lower() in {"r", "go"}:
+            continue
+        canon = canonicalize_skill(cleaned)
+        extra_patterns.append(
+            (re.compile(rf"(?<![A-Za-z0-9]){re.escape(cleaned)}(?![A-Za-z0-9])", re.IGNORECASE), canon)
+        )
+
+    for pat, canon in extra_patterns + _SKILL_PATTERNS:
         if canon not in seen_skills and pat.search(combined):
             seen_skills.add(canon)
             skills.append(canon)

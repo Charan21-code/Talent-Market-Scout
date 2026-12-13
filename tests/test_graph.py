@@ -52,6 +52,7 @@ class _FakeStructuredRunnable:
                 is_clear=True,
                 role="Data Analyst",
                 location="Bangalore",
+                seniority="Mid",
                 questions=[],
             )
 
@@ -216,7 +217,7 @@ def test_ambiguous_request_pauses_and_resumes_with_command(monkeypatch):
     assert paused.get("__interrupt__")
     payload = paused["__interrupt__"][0].value
     assert payload["type"] == "clarification"
-    assert len(payload["questions"]) == 2
+    assert len(payload["questions"]) == 3
 
     resumed = graph.invoke(
         Command(resume={"discipline": "Software Engineer", "city": "Austin, TX"}),
@@ -313,3 +314,32 @@ def test_langgraph_store_persists_currency_across_threads(monkeypatch):
         config=cfg2,
     )
     assert res2["currency"] == "GBP"
+
+
+def test_missing_seniority_triggers_clarification(monkeypatch):
+    class _NoSeniorityLLM(FakeScoutLLM):
+        def with_structured_output(self, schema):
+            if schema is ClarificationCheck:
+                return type(
+                    "FakeCheck",
+                    (),
+                    {
+                        "invoke": staticmethod(
+                            lambda msgs: ClarificationCheck(
+                                is_clear=True,
+                                role="Data Analyst",
+                                location="Bangalore",
+                                seniority=None,
+                                questions=[],
+                            )
+                        )
+                    },
+                )()
+            return super().with_structured_output(schema)
+
+    graph = build_graph()
+    cfg = {"configurable": {"thread_id": str(uuid.uuid4()), "llm": _NoSeniorityLLM()}}
+    paused = graph.invoke({"raw_request": "Data Analyst, Bangalore", "skip_plan_review": True}, config=cfg)
+    assert paused.get("__interrupt__")
+    questions = paused["__interrupt__"][0].value["questions"]
+    assert any("role level" in q.lower() for q in questions)

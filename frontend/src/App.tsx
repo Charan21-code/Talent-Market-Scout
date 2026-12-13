@@ -44,7 +44,7 @@ export function App() {
         setModel(cfg.env_model || cfg.default_models[cfg.env_provider] || '')
         setJobsProvider(cfg.env_jobs_provider || 'auto')
       })
-      .catch(() => {})
+      .catch(() => { })
   }, [])
 
   const handleProviderChange = (next: string) => {
@@ -68,9 +68,9 @@ export function App() {
       setIsTimelineFocused(true)
       if (payload.type === 'clarification') {
         const init: Record<string, string> = {}
-        ;(payload.questions || []).forEach((q) => {
-          init[q] = ''
-        })
+          ; (payload.questions || []).forEach((q) => {
+            init[q] = ''
+          })
         setClarifyAnswers(init)
       } else if (payload.type === 'plan_review') {
         setPlanTitles((payload.search_plan?.title_variants || []).join(', '))
@@ -189,9 +189,7 @@ export function App() {
                 <span className="text-sm font-bold tracking-tight text-[#FAF6EE]">
                   Talent Market Scout
                 </span>
-                <span className="rounded-md border border-[#E2C275]/30 bg-[#E2C275]/10 px-1.5 py-0.5 font-mono text-[10px] text-[#F3DFA2]">
-                  LangGraph + Joveo
-                </span>
+
               </div>
               <p className="hidden text-[11px] text-[#8E887E] sm:block">
                 Real-Time Compensation &amp; Skill Intelligence
@@ -203,11 +201,10 @@ export function App() {
             <button
               type="button"
               onClick={() => setView('landing')}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-                view === 'landing'
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${view === 'landing'
                   ? 'border border-[#E2C275]/40 bg-[#E2C275]/15 text-[#F3DFA2]'
                   : 'border border-white/10 bg-white/[0.04] text-[#C8C1B4] hover:bg-white/10'
-              }`}
+                }`}
             >
               <Home className="h-3.5 w-3.5" />
               Overview
@@ -216,11 +213,10 @@ export function App() {
             <button
               type="button"
               onClick={() => setView('workspace')}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-                view === 'workspace'
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${view === 'workspace'
                   ? 'border border-[#E2C275]/40 bg-[#E2C275]/15 text-[#F3DFA2]'
                   : 'border border-white/10 bg-white/[0.04] text-[#C8C1B4] hover:bg-white/10'
-              }`}
+                }`}
             >
               <Compass className="h-3.5 w-3.5" />
               Workspace

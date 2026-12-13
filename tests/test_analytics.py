@@ -4,6 +4,7 @@ from talent_scout.analytics import (
     canonicalize_skill,
     compute_analytics,
     confidence_for_count,
+    extract_posting_deterministic,
     format_currency_value,
     format_indian_number,
     normalize_annual_salary,
@@ -106,3 +107,25 @@ def test_inr_indian_number_and_lakhs_formatting():
     assert format_indian_number(95000) == "95,000"
     assert format_currency_value(1475000, "INR") == "₹14.75 Lakhs (₹14,75,000)"
     assert format_currency_value(100000, "USD") == "USD 100,000"
+
+
+def test_deterministic_extraction_avoids_rd_false_positive_and_extracts_hardware_skills():
+    ext = extract_posting_deterministic(
+        {
+            "id": "hw-1",
+            "title": "Senior Hardware Engineer",
+            "description": "Join our R&D team to design PCB layouts, FPGA/ASIC RTL in Verilog, and Embedded C firmware. Ready to go!",
+        }
+    )
+    assert "R" not in ext["skills"]
+    assert "Go" not in ext["skills"]
+    for expected in ("Verilog", "FPGA", "ASIC", "RTL", "PCB Design", "Embedded C", "Firmware"):
+        assert expected in ext["skills"]
+
+    # Role-tailored extra_skills work for non-tech domains too (e.g., Nursing)
+    nurse_ext = extract_posting_deterministic(
+        {"id": "rn-1", "title": "ICU Nurse", "description": "Must hold BLS, ACLS, and EMR experience."},
+        extra_skills=["ICU", "BLS", "ACLS", "EMR", "R"],
+    )
+    assert {"ICU", "BLS", "ACLS", "EMR"}.issubset(set(nurse_ext["skills"]))
+    assert "R" not in nurse_ext["skills"]

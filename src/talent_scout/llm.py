@@ -143,6 +143,26 @@ def get_llm(
     )
 
 
+def _compact_schema_hint(schema: Type[BaseModel]) -> str:
+    """Build a tiny, token-efficient JSON shape description from a Pydantic model."""
+    lines: list[str] = []
+    for name, field in schema.model_fields.items():
+        ann = field.annotation
+        if isinstance(ann, type) and issubclass(ann, BaseModel):
+            sub = ", ".join(ann.model_fields.keys())
+            lines.append(f'  "{name}": {{ {sub} }}')
+        elif hasattr(ann, "__args__") and ann.__args__:
+            inner = ann.__args__[0]
+            if isinstance(inner, type) and issubclass(inner, BaseModel):
+                sub = ", ".join(inner.model_fields.keys())
+                lines.append(f'  "{name}": [{{ {sub} }}]')
+            else:
+                lines.append(f'  "{name}": {getattr(ann, "__name__", str(ann))}')
+        else:
+            lines.append(f'  "{name}": {getattr(ann, "__name__", str(ann))}')
+    return "{\n" + ",\n".join(lines) + "\n}"
+
+
 def invoke_structured_with_retry(
     llm: BaseChatModel,
     schema: Type[T],
@@ -159,12 +179,9 @@ def invoke_structured_with_retry(
         sem = acquire_rate_limit(llm)
         try:
             if use_json_mode:
-                schema_json = json.dumps(schema.model_json_schema(), separators=(",", ":"))
+                shape = _compact_schema_hint(schema)
                 json_hint = SystemMessage(
-                    content=(
-                        "Respond with a single valid JSON object (no markdown fences) that strictly "
-                        f"conforms to this JSON Schema:\n{schema_json}"
-                    )
+                    content=f"Respond with a single valid JSON object matching this exact structure:\n{shape}"
                 )
                 active_structured = llm.with_structured_output(schema, method="json_mode")
                 result = active_structured.invoke([json_hint, *messages])

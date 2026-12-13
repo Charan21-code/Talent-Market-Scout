@@ -87,14 +87,28 @@ def intake_and_load_prefs(
                 "  * 'Data Analyst, Bangalore' -> is_clear=False, questions=['What role level are you targeting (e.g., Fresher/Entry, Mid-level, Senior, or Lead)?']\n"
                 "  * 'Engineer, Texas' -> is_clear=False, questions=['Which engineering specialization are you hiring for (e.g., Software, Data, Mechanical)?', 'Which city in Texas (e.g., Austin, Dallas, Houston)?', 'What role level are you targeting (e.g., Fresher/Entry, Mid-level, Senior, or Lead)?']\n"
                 "  * 'Senior Data Analyst, Bangalore' -> is_clear=True, seniority='Senior', questions=[]\n"
-                "- When is_clear=True, also populate `title_variants` (2-4 realistic variants matching the seniority) "
-                "and `country_code` (2-letter ISO code like 'us', 'in', 'gb')."
+                "- When is_clear=True, also populate `title_variants` (2-4 realistic variants matching the seniority), "
+                "`country_code` (2-letter ISO code like 'us', 'in', 'gb'), and `expected_skills` (12-20 canonical "
+                "technical/domain skills commonly required for this role)."
             )
         ),
         HumanMessage(content=f"Hiring request: {raw_request}"),
     ]
 
     check = invoke_structured_with_retry(llm, ClarificationCheck, prompt)
+
+    # Deterministically enforce role-level check across all LLM providers
+    seniority = (check.seniority or state.get("seniority") or "").strip() or None
+    if not seniority:
+        check.is_clear = False
+        has_level_q = any(
+            any(tok in q.lower() for tok in ("level", "seniority", "experience", "junior", "senior", "fresher"))
+            for q in check.questions
+        )
+        if not has_level_q:
+            check.questions.append(
+                "What role level are you targeting (e.g., Fresher/Entry, Mid-level, Senior, or Lead)?"
+            )
 
     currency = (
         check.currency
@@ -127,6 +141,7 @@ def intake_and_load_prefs(
             "date_days": date_days,
             "target_count": target_count,
             "rationale": "Planned during intake for clear request.",
+            "expected_skills": check.expected_skills[:20],
         }
 
     return {
@@ -237,9 +252,11 @@ def plan_search(state: ScoutState, config: RunnableConfig) -> dict[str, Any]:
         SystemMessage(
             content=(
                 "Create a job search plan for the Jobs Search API (Adzuna / JSearch / Remotive). "
-                "Provide 2-4 realistic title variants, the target city/region, "
-                "the 2-letter Adzuna country_code (e.g. 'us', 'in', 'gb', 'ca', 'au'), "
-                "date_days (default 30), and target_count (default 25)."
+                "Provide 2-4 realistic title variants, keep `location` strictly faithful to the user's Location "
+                "(NEVER invent or substitute a city if the user only specified a country/state like 'India'), "
+                "provide the 2-letter country_code (e.g. 'us', 'in', 'gb', 'ca', 'au'), "
+                "date_days (default 30), target_count (default 25), and `expected_skills` (12-20 canonical "
+                "technical/domain skills commonly required for this role)."
             )
         ),
         HumanMessage(
@@ -254,6 +271,8 @@ def plan_search(state: ScoutState, config: RunnableConfig) -> dict[str, Any]:
     ]
     plan = invoke_structured_with_retry(llm, SearchPlan, prompt)
     plan_dict = plan.model_dump()
+    if state.get("location"):
+        plan_dict["location"] = state["location"]
     if state.get("date_days"):
         plan_dict["date_days"] = int(state["date_days"])
 
@@ -382,6 +401,7 @@ def fan_out_batches(state: ScoutState) -> list[Send] | str:
     if not postings:
         return "aggregate_and_compute"
 
+    expected_skills = (state.get("search_plan") or {}).get("expected_skills") or []
     sends: list[Send] = []
     for i in range(0, len(postings), BATCH_SIZE):
         chunk = postings[i : i + BATCH_SIZE]
@@ -391,6 +411,7 @@ def fan_out_batches(state: ScoutState) -> list[Send] | str:
                 {
                     "batch": chunk,
                     "batch_idx": i // BATCH_SIZE,
+                    "expected_skills": expected_skills,
                 },
             )
         )
@@ -401,10 +422,11 @@ def extract_batch(batch_state: dict[str, Any], config: RunnableConfig) -> dict[s
     """Parallel worker node: deterministic extraction of skills, seniority, work mode, and text salaries."""
     chunk: list[dict[str, Any]] = batch_state.get("batch") or []
     batch_idx: int = batch_state.get("batch_idx", 0)
+    extra_skills: list[str] = batch_state.get("expected_skills") or []
     if not chunk:
         return {"extracted_records": []}
 
-    records = [extract_posting_deterministic(p) for p in chunk]
+    records = [extract_posting_deterministic(p, extra_skills=extra_skills) for p in chunk]
     return {
         "extracted_records": records,
         "execution_trace": [f"Analysed batch {batch_idx + 1} ({len(chunk)} postings)"],
@@ -496,13 +518,28 @@ def write_brief(state: ScoutState, config: RunnableConfig) -> dict[str, Any]:
     """Step 5: Generate the final structured MarketBrief (JSON + Markdown)."""
     llm = _resolve_llm(config)
     analytics = state.get("analytics_summary") or {}
-    # Omit bulky lookup table and trim skill list for lean token usage
+    # Omit bulky lookup table and trim evidence IDs so write_brief stays under 8k TPM
     analytics_for_llm = {k: v for k, v in analytics.items() if k != "posting_lookup"}
     if "top_skills" in analytics_for_llm:
         analytics_for_llm["top_skills"] = [
-            {**s, "evidence_ids": (s.get("evidence_ids") or [])[:5]}
-            for s in analytics_for_llm["top_skills"][:10]
+            {**s, "evidence_ids": (s.get("evidence_ids") or [])[:3]}
+            for s in analytics_for_llm["top_skills"][:8]
         ]
+    for key in ("top_employers", "top_titles"):
+        if key in analytics_for_llm:
+            analytics_for_llm[key] = [
+                {**item, "evidence_ids": (item.get("evidence_ids") or [])[:3]}
+                for item in analytics_for_llm[key][:5]
+            ]
+    for key in ("seniority_evidence_ids", "work_mode_evidence_ids"):
+        if isinstance(analytics_for_llm.get(key), dict):
+            analytics_for_llm[key] = {
+                k: v[:3] for k, v in analytics_for_llm[key].items()
+            }
+    if isinstance(analytics_for_llm.get("compensation"), dict):
+        comp = dict(analytics_for_llm["compensation"])
+        comp["evidence_ids"] = (comp.get("evidence_ids") or [])[:3]
+        analytics_for_llm["compensation"] = comp
 
     currency = (state.get("currency") or "USD").upper()
     inr_rule = (
