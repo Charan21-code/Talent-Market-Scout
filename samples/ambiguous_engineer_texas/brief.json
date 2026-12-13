@@ -37,14 +37,14 @@
   },
   "run_notes": {
     "questions_asked": [
-      "Which engineering discipline are you hiring for (e.g., Software, Civil, Mechanical, Electrical)?",
-      "Are you targeting a specific city in Texas (e.g., Austin, Dallas, Houston) or the whole state?",
-      "What seniority level is this role (e.g., Mid-level, Senior, Lead)?"
+      "Which engineering specialization are you hiring for (e.g., Software, Data, Mechanical)?",
+      "Which city in Texas (e.g., Austin, Dallas, Houston)?",
+      "What role level are you targeting (e.g., Fresher/Entry, Mid-level, Senior, or Lead)?"
     ],
     "answers_given": {
-      "discipline": "Senior Software Engineer (Backend)",
-      "location": "Austin, TX",
-      "seniority": "Senior"
+      "Which engineering specialization are you hiring for (e.g., Software, Data, Mechanical)?": "Software Engineer (Backend)",
+      "Which city in Texas (e.g., Austin, Dallas, Houston)?": "Austin, TX",
+      "What role level are you targeting (e.g., Fresher/Entry, Mid-level, Senior, or Lead)?": "Senior"
     },
     "postings_analysed": 44,
     "retries_used": 0,

@@ -12,11 +12,11 @@ After clarifying the ambiguous request ("Engineer, Texas") to Senior Software En
 
 ## Recommendations
 - **Suggested Job Title:** Senior Backend Software Engineer
-- **Recommended Salary Band:** USD 155,000 – 185,000 / year
+- **Recommended Salary Band:** USD 155,000 - 185,000 / year
 - **Top Skills to Lead With:** Python, AWS, PostgreSQL, Kubernetes, Docker, Microservices
 
 ## Joveo Campaign & JD Strategy
-- **Pay Transparency Edge:** 40.9% of Austin postings disclose pay; publishing a USD 155k–185k band is essential to stay competitive.
+- **Pay Transparency Edge:** 40.9% of Austin postings disclose pay; publishing a USD 155k-185k band is essential to stay competitive.
 - **Title Optimization:** Use 'Senior Backend Software Engineer' rather than generic 'Engineer' to capture targeted search intent.
 - **Ad Bidding & Targeting Posture:** Hard-to-fill posture: allocate higher CPC/CPA bids and include hybrid/remote-friendly variants if feasible.
 
@@ -24,9 +24,10 @@ After clarifying the ambiguous request ("Engineer, Texas") to Senior Software En
 - **Postings Analysed:** 44
 - **Broadening Retries Used:** 0
 - **Clarifying Questions Asked:** 3
-  1. Which engineering discipline are you hiring for (e.g., Software, Civil, Mechanical, Electrical)?
-  2. Are you targeting a specific city in Texas (e.g., Austin, Dallas, Houston) or the whole state?
-  3. What seniority level is this role (e.g., Mid-level, Senior, Lead)?
-- **User Answers:** {"discipline": "Senior Software Engineer (Backend)", "location": "Austin, TX", "seniority": "Senior"}
+  1. Which engineering specialization are you hiring for (e.g., Software, Data, Mechanical)?
+  2. Which city in Texas (e.g., Austin, Dallas, Houston)?
+  3. What role level are you targeting (e.g., Fresher/Entry, Mid-level, Senior, or Lead)?
+- **User Answers:** {"Which engineering specialization are you hiring for (e.g., Software, Data, Mechanical)?": "Software Engineer (Backend)", "Which city in Texas (e.g., Austin, Dallas, Houston)?": "Austin, TX", "What role level are you targeting (e.g., Fresher/Entry, Mid-level, Senior, or Lead)?": "Senior"}
 - **Assumptions & Caveats:**
-  - Sample generated from schema-validated reference run; re-run `python -m talent_scout.cli "Engineer, Texas" --out samples/ambiguous_engineer_texas` with live `.env` keys to refresh against real-time Adzuna listings.
+  - Ambiguous request triggered HITL clarification interrupt() and resumed via Command(resume=...).
+  - Predicted-only salaries excluded from median/IQR calculations.

@@ -1,0 +1,5 @@
+Request: Engineer, Texas
+Currency: USD
+Lookback Window: 30 days
+Skip Plan Review: true
+Expected Behavior: Ambiguous request (missing specialization, city, and seniority) -> triggers HITL clarification pause, resumes via Command(resume=...), and produces USD market brief.

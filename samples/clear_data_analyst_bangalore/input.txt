@@ -1,0 +1,5 @@
+Request: Senior Data Analyst, Bangalore
+Currency: INR
+Lookback Window: 30 days
+Skip Plan Review: true
+Expected Behavior: Clear request (Role + City + Seniority all specified) -> skips HITL clarification pause and produces INR Lakhs market brief.
