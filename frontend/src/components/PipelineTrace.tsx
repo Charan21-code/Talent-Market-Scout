@@ -26,12 +26,12 @@ interface NodeMeta {
   subtitle: string
   icon: typeof Bot
   row: 0 | 1
-  col: number // 0..4
+  col: number
 }
 
 const PIPELINE_NODES: NodeMeta[] = [
   { id: 'intake_and_load_prefs', label: 'Intake & Prefs', subtitle: 'Parse Request', icon: Bot, row: 0, col: 0 },
-  { id: 'clarify_user', label: 'HITL Clarify', subtitle: 'Ambiguity Guard', icon: UserCheck, row: 0, col: 1 },
+  { id: 'clarify_user', label: 'HITL Clarify', subtitle: 'Role & Level', icon: UserCheck, row: 0, col: 1 },
   { id: 'plan_search', label: 'Search Plan', subtitle: 'Title Variants', icon: Search, row: 0, col: 2 },
   { id: 'review_plan', label: 'HITL Review', subtitle: 'Plan Approval', icon: GitBranch, row: 0, col: 3 },
   { id: 'fetch_postings', label: 'Fetch Jobs', subtitle: 'Live Market APIs', icon: Globe, row: 0, col: 4 },
@@ -146,7 +146,6 @@ export function PipelineTrace({
     }
   }, [allTraces.length, isFocused])
 
-  // Compact inline bar (always rendered in workspace when run has started)
   const compactBar = (
     <section className="glass-card rounded-2xl p-4 transition-all duration-300">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -154,33 +153,33 @@ export function PipelineTrace({
           <span
             className={`inline-block h-2.5 w-2.5 rounded-full ${
               isPaused
-                ? 'bg-amber-400 animate-pulse'
+                ? 'bg-[#D48C70] animate-pulse'
                 : isRunning
-                  ? 'bg-emerald-400 animate-ping'
-                  : 'bg-emerald-500'
+                  ? 'bg-[#E2C275] animate-ping'
+                  : 'bg-[#8FB996]'
             }`}
           />
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-[#D6CFC2]">
             LangGraph Execution Trace
           </h2>
-          <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 font-mono text-[10px] text-zinc-400">
+          <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 font-mono text-[10px] text-[#8E887E]">
             {completedMap.size} / {PIPELINE_NODES.length} nodes
           </span>
         </div>
 
         <div className="flex items-center gap-3">
-          <div className="font-mono text-xs text-zinc-400">
+          <div className="font-mono text-xs text-[#A8A196]">
             {isPaused ? (
-              <span className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-amber-300">
+              <span className="rounded-md border border-[#D48C70]/40 bg-[#D48C70]/15 px-2.5 py-1 text-[#EAB099]">
                 Paused for Human Input
               </span>
             ) : isRunning ? (
-              <span className="inline-flex items-center gap-1.5 text-emerald-400">
+              <span className="inline-flex items-center gap-1.5 text-[#F3DFA2]">
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 Focusing: {PIPELINE_NODES.find((n) => n.id === activeNodeId)?.label || 'Executing...'}
               </span>
             ) : totalMs ? (
-              <span className="text-emerald-400">Completed in {(totalMs / 1000).toFixed(2)}s</span>
+              <span className="text-[#8FB996]">Completed in {(totalMs / 1000).toFixed(2)}s</span>
             ) : (
               <span>Ready</span>
             )}
@@ -189,7 +188,7 @@ export function PipelineTrace({
           <button
             type="button"
             onClick={() => onToggleFocus(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-300 transition-all hover:bg-emerald-500/20 cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2C275]/35 bg-[#E2C275]/10 px-3 py-1.5 text-xs font-semibold text-[#F3DFA2] transition-all hover:bg-[#E2C275]/20 cursor-pointer"
           >
             <Maximize2 className="h-3.5 w-3.5" />
             Focus Timeline
@@ -210,26 +209,26 @@ export function PipelineTrace({
               <div
                 className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-all ${
                   isPauseNode
-                    ? 'border-amber-400/60 bg-amber-500/15 text-amber-200'
+                    ? 'border-[#D48C70]/60 bg-[#D48C70]/15 text-[#F5C6B3]'
                     : isCurrent
-                      ? 'border-emerald-400/70 bg-emerald-500/15 text-emerald-200 shadow-[0_0_12px_rgba(16,185,129,0.25)]'
+                      ? 'border-[#E2C275]/70 bg-[#E2C275]/15 text-[#F3DFA2] shadow-[0_0_12px_rgba(226,194,117,0.22)]'
                       : isDone
-                        ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-300'
-                        : 'border-white/5 bg-white/[0.02] text-zinc-500'
+                        ? 'border-[#8FB996]/30 bg-[#8FB996]/10 text-[#B4D8BA]'
+                        : 'border-white/5 bg-white/[0.02] text-[#6F6A61]'
                 }`}
               >
                 {isPauseNode ? (
-                  <PauseCircle className="h-3 w-3 text-amber-400" />
+                  <PauseCircle className="h-3 w-3 text-[#D48C70]" />
                 ) : isCurrent ? (
-                  <Loader2 className="h-3 w-3 animate-spin text-emerald-400" />
+                  <Loader2 className="h-3 w-3 animate-spin text-[#E2C275]" />
                 ) : isDone ? (
-                  <CheckCircle2 className="h-3 w-3 text-emerald-400" />
+                  <CheckCircle2 className="h-3 w-3 text-[#8FB996]" />
                 ) : (
-                  <Clock className="h-3 w-3 text-zinc-600" />
+                  <Clock className="h-3 w-3 text-[#5A554E]" />
                 )}
                 <span>{node.label}</span>
                 {info && (
-                  <span className="font-mono text-[10px] text-emerald-400/80">
+                  <span className="font-mono text-[10px] text-[#8FB996]/90">
                     {info.count > 1 ? `×${info.count} ` : ''}
                     {(info.ms / 1000).toFixed(1)}s
                   </span>
@@ -247,9 +246,8 @@ export function PipelineTrace({
     return compactBar
   }
 
-  // Coordinate helpers for the 5x2 SVG connector layer (percentage-based viewBox 1000 x 340)
   const getNodeCenter = (n: NodeMeta) => ({
-    x: 100 + n.col * 200, // 100, 300, 500, 700, 900
+    x: 100 + n.col * 200,
     y: n.row === 0 ? 78 : 252,
   })
 
@@ -261,51 +259,51 @@ export function PipelineTrace({
 
       {/* Blurred Background + Focused Agent Timeline Overlay */}
       <div
-        className="fixed inset-0 z-50 flex items-center justify-center bg-[#06080D]/75 p-4 backdrop-blur-xl animate-fade-up"
+        className="fixed inset-0 z-50 flex items-center justify-center bg-[#060608]/80 p-4 backdrop-blur-xl animate-fade-up"
         role="dialog"
         aria-modal="true"
         aria-label="LangGraph Agent Execution Timeline"
       >
-        <div className="relative flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-3xl border border-white/15 bg-[#0D111A]/95 shadow-[0_32px_90px_rgba(0,0,0,0.85)]">
+        <div className="relative flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-3xl border border-[#E2C275]/20 bg-[#0E0E12]/95 shadow-[0_32px_90px_rgba(0,0,0,0.88)]">
           {/* Top Modal Header */}
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 bg-white/[0.02] px-6 py-4">
             <div className="flex items-center gap-3">
               <div
                 className={`flex h-9 w-9 items-center justify-center rounded-xl border ${
                   isPaused
-                    ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                    ? 'border-[#D48C70]/50 bg-[#D48C70]/15 text-[#EAB099]'
                     : isRunning
-                      ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-                      : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
+                      ? 'border-[#E2C275]/50 bg-[#E2C275]/15 text-[#F3DFA2]'
+                      : 'border-[#8FB996]/40 bg-[#8FB996]/10 text-[#B4D8BA]'
                 }`}
               >
                 <Activity className={`h-4 w-4 ${isRunning && !isPaused ? 'animate-pulse' : ''}`} />
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <h2 className="text-sm font-bold tracking-tight text-white">
+                  <h2 className="text-sm font-bold tracking-tight text-[#FAF6EE]">
                     Agent Execution Spotlight
                   </h2>
                   {isPaused ? (
-                    <span className="rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-amber-300">
+                    <span className="rounded-full border border-[#D48C70]/45 bg-[#D48C70]/15 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#EAB099]">
                       HITL Checkpoint
                     </span>
                   ) : isRunning ? (
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-emerald-300">
-                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-ping" />
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E2C275]/45 bg-[#E2C275]/15 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#F3DFA2]">
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#E2C275] animate-ping" />
                       Live Streaming
                     </span>
                   ) : (
-                    <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-emerald-300">
+                    <span className="rounded-full border border-[#8FB996]/35 bg-[#8FB996]/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#B4D8BA]">
                       Run Complete {totalMs ? `• ${(totalMs / 1000).toFixed(2)}s` : ''}
                     </span>
                   )}
                 </div>
-                <p className="mt-0.5 text-xs text-zinc-400">
+                <p className="mt-0.5 text-xs text-[#A8A196]">
                   {activeNodeMeta
                     ? `Currently focused on "${activeNodeMeta.label}" — ${activeNodeMeta.subtitle}`
                     : hasResult
-                      ? 'All pipeline nodes finished. Your evidence-backed Market Brief is ready.'
+                      ? 'All pipeline nodes finished. Transitioning to Market Brief...'
                       : 'Streaming LangGraph state transitions in real time.'}
                 </p>
               </div>
@@ -316,7 +314,7 @@ export function PipelineTrace({
                 <button
                   type="button"
                   onClick={() => onToggleFocus(false)}
-                  className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 px-4 py-2 text-xs font-bold text-zinc-950 shadow-[0_0_24px_rgba(16,185,129,0.4)] transition-transform hover:scale-[1.02] cursor-pointer"
+                  className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#E2C275] to-[#C5A059] px-4 py-2 text-xs font-bold text-[#09090B] shadow-[0_0_24px_rgba(226,194,117,0.35)] transition-transform hover:scale-[1.02] cursor-pointer"
                 >
                   <Sparkles className="h-3.5 w-3.5" />
                   View Market Brief
@@ -325,7 +323,7 @@ export function PipelineTrace({
               <button
                 type="button"
                 onClick={() => onToggleFocus(false)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-medium text-zinc-300 transition-colors hover:bg-white/10 hover:text-white cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-white/12 bg-white/5 px-3 py-2 text-xs font-medium text-[#D6CFC2] transition-colors hover:bg-white/10 hover:text-white cursor-pointer"
               >
                 <Minimize2 className="h-3.5 w-3.5" />
                 Minimize
@@ -336,7 +334,7 @@ export function PipelineTrace({
           {/* Scrollable Body */}
           <div className="flex-1 overflow-y-auto p-6 space-y-5">
             {/* Dynamic Node Graph Canvas */}
-            <div className="relative rounded-2xl border border-white/10 bg-[#090C13] bg-grid-pattern p-5 overflow-x-auto">
+            <div className="relative rounded-2xl border border-white/10 bg-[#09090B] bg-grid-pattern p-5 overflow-x-auto">
               <div className="relative mx-auto min-w-[760px] max-w-[980px]" style={{ height: 340 }}>
                 {/* SVG Connector Layer */}
                 <svg
@@ -354,7 +352,7 @@ export function PipelineTrace({
                       markerHeight="5"
                       orient="auto-start-reverse"
                     >
-                      <path d="M 0 1 L 10 5 L 0 9 z" fill="#10B981" />
+                      <path d="M 0 1 L 10 5 L 0 9 z" fill="#E2C275" />
                     </marker>
                     <marker
                       id="arrow-muted"
@@ -365,7 +363,7 @@ export function PipelineTrace({
                       markerHeight="5"
                       orient="auto-start-reverse"
                     >
-                      <path d="M 0 1 L 10 5 L 0 9 z" fill="rgba(255,255,255,0.2)" />
+                      <path d="M 0 1 L 10 5 L 0 9 z" fill="rgba(250,246,238,0.18)" />
                     </marker>
                   </defs>
 
@@ -379,11 +377,10 @@ export function PipelineTrace({
                     const isEdgeLit = fromDone && toActiveOrDone
                     const isEdgeFlowing = fromDone && activeNodeId === toId
 
-                    const mx = (p1.x + p2.x) / 2
                     const d =
                       fromNode.row === toNode.row
                         ? `M ${p1.x} ${p1.y} L ${p2.x} ${p2.y}`
-                        : `M ${p1.x} ${p1.y} C ${p1.x} ${mx > 0 ? (p1.y + p2.y) / 2 : p1.y}, ${p2.x} ${(p1.y + p2.y) / 2}, ${p2.x} ${p2.y}`
+                        : `M ${p1.x} ${p1.y} C ${p1.x} ${(p1.y + p2.y) / 2}, ${p2.x} ${(p1.y + p2.y) / 2}, ${p2.x} ${p2.y}`
 
                     return (
                       <path
@@ -392,10 +389,10 @@ export function PipelineTrace({
                         fill="none"
                         stroke={
                           isEdgeFlowing
-                            ? '#34D399'
+                            ? '#F3DFA2'
                             : isEdgeLit
-                              ? 'rgba(16, 185, 129, 0.55)'
-                              : 'rgba(255, 255, 255, 0.12)'
+                              ? 'rgba(226, 194, 117, 0.55)'
+                              : 'rgba(250, 246, 238, 0.12)'
                         }
                         strokeWidth={isEdgeFlowing ? 2.5 : isEdgeLit ? 2 : 1.5}
                         strokeDasharray={isEdgeFlowing ? '7 5' : isEdgeLit ? 'none' : '4 4'}
@@ -426,20 +423,20 @@ export function PipelineTrace({
                       }}
                       className={`absolute w-[172px] rounded-2xl border p-3 transition-all duration-300 ${
                         isPauseNode
-                          ? 'z-20 border-amber-400 bg-[#1B1710] animate-amber-breathe'
+                          ? 'z-20 border-[#D48C70] bg-[#1C1412] animate-amber-breathe'
                           : isCurrent
-                            ? 'z-20 border-emerald-400 bg-[#111E1B] animate-glow-breathe'
+                            ? 'z-20 border-[#E2C275] bg-[#191610] animate-glow-breathe'
                             : isDone
-                              ? 'z-10 border-emerald-500/35 bg-[#121923]'
+                              ? 'z-10 border-[#8FB996]/35 bg-[#121614]'
                               : isDimmed
-                                ? 'z-0 border-white/5 bg-[#0D1018]/80 opacity-45 blur-[0.4px]'
-                                : 'z-0 border-white/10 bg-[#111622]'
+                                ? 'z-0 border-white/5 bg-[#0D0D10]/85 opacity-45 blur-[0.4px]'
+                                : 'z-0 border-white/10 bg-[#121216]'
                       }`}
                     >
                       {isCurrent && (
                         <div
                           className={`pointer-events-none absolute -inset-1.5 rounded-[20px] border animate-pulse-ring ${
-                            isPauseNode ? 'border-amber-400' : 'border-emerald-400'
+                            isPauseNode ? 'border-[#D48C70]' : 'border-[#E2C275]'
                           }`}
                         />
                       )}
@@ -448,10 +445,12 @@ export function PipelineTrace({
                         <div
                           className={`flex h-7 w-7 items-center justify-center rounded-lg border ${
                             isPauseNode
-                              ? 'border-amber-400/40 bg-amber-500/15 text-amber-300'
-                              : isCurrent || isDone
-                                ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300'
-                                : 'border-white/10 bg-white/5 text-zinc-400'
+                              ? 'border-[#D48C70]/45 bg-[#D48C70]/15 text-[#EAB099]'
+                              : isCurrent
+                                ? 'border-[#E2C275]/45 bg-[#E2C275]/15 text-[#F3DFA2]'
+                                : isDone
+                                  ? 'border-[#8FB996]/35 bg-[#8FB996]/15 text-[#B4D8BA]'
+                                  : 'border-white/10 bg-white/5 text-[#8E887E]'
                           }`}
                         >
                           <Icon className="h-3.5 w-3.5" />
@@ -460,12 +459,12 @@ export function PipelineTrace({
                         <span
                           className={`rounded-full px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider ${
                             isPauseNode
-                              ? 'bg-amber-500/20 text-amber-300'
+                              ? 'bg-[#D48C70]/20 text-[#EAB099]'
                               : isCurrent
-                                ? 'bg-emerald-500/20 text-emerald-300'
+                                ? 'bg-[#E2C275]/20 text-[#F3DFA2]'
                                 : isDone
-                                  ? 'bg-emerald-500/10 text-emerald-400'
-                                  : 'bg-white/5 text-zinc-500'
+                                  ? 'bg-[#8FB996]/15 text-[#B4D8BA]'
+                                  : 'bg-white/5 text-[#6F6A61]'
                           }`}
                         >
                           {isPauseNode
@@ -479,35 +478,35 @@ export function PipelineTrace({
                       </div>
 
                       <div className="mt-2">
-                        <div className="flex items-center gap-1.5 text-xs font-bold text-white">
+                        <div className="flex items-center gap-1.5 text-xs font-bold text-[#FAF6EE]">
                           <span className="truncate">{node.label}</span>
                           {isCurrent && !isPauseNode && (
-                            <Loader2 className="h-3 w-3 shrink-0 animate-spin text-emerald-400" />
+                            <Loader2 className="h-3 w-3 shrink-0 animate-spin text-[#E2C275]" />
                           )}
                           {isDone && !isCurrent && (
-                            <CheckCircle2 className="h-3 w-3 shrink-0 text-emerald-400" />
+                            <CheckCircle2 className="h-3 w-3 shrink-0 text-[#8FB996]" />
                           )}
                         </div>
-                        <div className="text-[10px] text-zinc-400">{node.subtitle}</div>
+                        <div className="text-[10px] text-[#8E887E]">{node.subtitle}</div>
                       </div>
 
                       {/* Thought / Status Snippet */}
-                      <div className="mt-2 min-h-[26px] rounded-lg bg-black/35 px-2 py-1 font-mono text-[10px] leading-snug text-zinc-300">
+                      <div className="mt-2 min-h-[26px] rounded-lg bg-black/45 px-2 py-1 font-mono text-[10px] leading-snug text-[#D6CFC2]">
                         {isPauseNode ? (
-                          <span className="text-amber-300">
+                          <span className="text-[#EAB099]">
                             Awaiting human input<span className="animate-cursor">▋</span>
                           </span>
                         ) : isCurrent ? (
-                          <span className="text-emerald-300">
+                          <span className="text-[#F3DFA2]">
                             Executing node<span className="animate-cursor">▋</span>
                           </span>
                         ) : info?.lastTrace ? (
-                          <span className="line-clamp-2 text-zinc-400">
+                          <span className="line-clamp-2 text-[#A8A196]">
                             {info.postings ? `[${info.postings} jobs] ` : ''}
                             {info.lastTrace}
                           </span>
                         ) : (
-                          <span className="text-zinc-600">Queued</span>
+                          <span className="text-[#5A554E]">Queued</span>
                         )}
                       </div>
                     </div>
@@ -518,29 +517,29 @@ export function PipelineTrace({
 
             {/* Inline HITL Checkpoint inside Spotlight */}
             {interrupt && (
-              <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-5 space-y-4 animate-fade-up">
+              <div className="rounded-2xl border border-[#D48C70]/45 bg-[#D48C70]/10 p-5 space-y-4 animate-fade-up">
                 {interrupt.type === 'clarification' ? (
                   <>
                     <div>
-                      <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-300">
+                      <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#EAB099]">
                         <PauseCircle className="h-4 w-4" />
                         Human-in-the-Loop Pause: Clarification Needed
                       </div>
-                      <p className="mt-1 text-xs text-amber-100/80">
-                        The agent detected missing or ambiguous details. Answer below to resume execution.
+                      <p className="mt-1 text-xs text-[#D6CFC2]">
+                        Answer the questions below (including target role level) to resume execution.
                       </p>
                     </div>
                     <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                       {(interrupt.questions || []).map((q, i) => (
                         <div key={q}>
-                          <label className="block text-xs font-medium text-amber-100">
+                          <label className="block text-xs font-medium text-[#FAF6EE]">
                             {i + 1}. {q}
                           </label>
                           <input
                             value={clarifyAnswers[q] || ''}
                             onChange={(e) => onClarifyChange?.(q, e.target.value)}
                             placeholder="Type your answer..."
-                            className="mt-1.5 w-full rounded-xl border border-amber-400/30 bg-[#0B0E16] px-3 py-2 text-sm text-white placeholder-zinc-500 focus:border-amber-400 focus:outline-none"
+                            className="mt-1.5 w-full rounded-xl border border-[#D48C70]/35 bg-[#09090B] px-3 py-2 text-sm text-[#FAF6EE] placeholder-[#6F6A61] focus:border-[#E2C275] focus:outline-none"
                           />
                         </div>
                       ))}
@@ -548,7 +547,7 @@ export function PipelineTrace({
                     <button
                       type="button"
                       onClick={onResumeClarify}
-                      className="inline-flex items-center gap-2 rounded-xl bg-amber-400 px-5 py-2.5 text-xs font-bold text-zinc-950 transition-transform hover:scale-[1.02] cursor-pointer"
+                      className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#E2C275] to-[#C5A059] px-5 py-2.5 text-xs font-bold text-[#09090B] transition-transform hover:scale-[1.02] cursor-pointer"
                     >
                       Resume Agent Execution
                     </button>
@@ -556,40 +555,40 @@ export function PipelineTrace({
                 ) : (
                   <>
                     <div>
-                      <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-300">
+                      <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#EAB099]">
                         <PauseCircle className="h-4 w-4" />
                         Human-in-the-Loop Pause: Review Search Plan
                       </div>
-                      <p className="mt-1 text-xs text-amber-100/80">
+                      <p className="mt-1 text-xs text-[#D6CFC2]">
                         Adjust title variants or location before fetching live postings.
                       </p>
                     </div>
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                       <div className="sm:col-span-2">
-                        <label className="block text-xs font-medium text-amber-100">
+                        <label className="block text-xs font-medium text-[#FAF6EE]">
                           Title Variants (comma-separated)
                         </label>
                         <input
                           value={planTitles}
                           onChange={(e) => onPlanTitlesChange?.(e.target.value)}
-                          className="mt-1.5 w-full rounded-xl border border-amber-400/30 bg-[#0B0E16] px-3 py-2 text-xs text-white focus:border-amber-400 focus:outline-none"
+                          className="mt-1.5 w-full rounded-xl border border-[#D48C70]/35 bg-[#09090B] px-3 py-2 text-xs text-[#FAF6EE] focus:border-[#E2C275] focus:outline-none"
                         />
                       </div>
                       <div>
-                        <label className="block text-xs font-medium text-amber-100">Location</label>
+                        <label className="block text-xs font-medium text-[#FAF6EE]">Location</label>
                         <input
                           value={planLocation}
                           onChange={(e) => onPlanLocationChange?.(e.target.value)}
-                          className="mt-1.5 w-full rounded-xl border border-amber-400/30 bg-[#0B0E16] px-3 py-2 text-xs text-white focus:border-amber-400 focus:outline-none"
+                          className="mt-1.5 w-full rounded-xl border border-[#D48C70]/35 bg-[#09090B] px-3 py-2 text-xs text-[#FAF6EE] focus:border-[#E2C275] focus:outline-none"
                         />
                       </div>
                     </div>
                     <button
                       type="button"
                       onClick={onResumePlan}
-                      className="inline-flex items-center gap-2 rounded-xl bg-amber-400 px-5 py-2.5 text-xs font-bold text-zinc-950 transition-transform hover:scale-[1.02] cursor-pointer"
+                      className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#E2C275] to-[#C5A059] px-5 py-2.5 text-xs font-bold text-[#09090B] transition-transform hover:scale-[1.02] cursor-pointer"
                     >
-                      Approve & Fetch Postings
+                      Approve &amp; Fetch Postings
                     </button>
                   </>
                 )}
@@ -597,12 +596,12 @@ export function PipelineTrace({
             )}
 
             {/* Live Telemetry Feed */}
-            <div className="rounded-2xl border border-white/10 bg-[#090C13] p-4">
+            <div className="rounded-2xl border border-white/10 bg-[#09090B] p-4">
               <div className="mb-2.5 flex items-center justify-between">
-                <span className="font-mono text-[10px] font-semibold uppercase tracking-widest text-zinc-400">
+                <span className="font-mono text-[10px] font-semibold uppercase tracking-widest text-[#8E887E]">
                   Live Execution Telemetry
                 </span>
-                <span className="font-mono text-[10px] text-zinc-500">
+                <span className="font-mono text-[10px] text-[#6F6A61]">
                   {allTraces.length} event{allTraces.length === 1 ? '' : 's'}
                 </span>
               </div>
@@ -611,16 +610,16 @@ export function PipelineTrace({
                 className="max-h-40 overflow-y-auto space-y-1.5 font-mono text-[11px] leading-relaxed"
               >
                 {allTraces.length === 0 ? (
-                  <div className="text-zinc-500">
+                  <div className="text-[#8E887E]">
                     Initializing LangGraph state and connecting to SSE stream
                     <span className="animate-cursor">▋</span>
                   </div>
                 ) : (
                   allTraces.map((item, i) => (
                     <div key={i} className="flex items-start gap-2.5">
-                      <span className="select-none text-zinc-600">{String(i + 1).padStart(2, '0')}</span>
-                      <span className="shrink-0 text-emerald-400">[{item.node}]</span>
-                      <span className="text-zinc-300">{item.line}</span>
+                      <span className="select-none text-[#5A554E]">{String(i + 1).padStart(2, '0')}</span>
+                      <span className="shrink-0 text-[#E2C275]">[{item.node}]</span>
+                      <span className="text-[#D6CFC2]">{item.line}</span>
                     </div>
                   ))
                 )}

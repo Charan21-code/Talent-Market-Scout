@@ -43,6 +43,7 @@ class StartScoutRequest(BaseModel):
     raw_request: str
     draft_jd: Optional[str] = None
     currency: str = "USD"
+    date_days: int = 30
     skip_plan_review: bool = True
     user_id: str = "web_user"
     llm_provider: Optional[str] = None
@@ -178,6 +179,7 @@ def start_scout(req: StartScoutRequest) -> StreamingResponse:
         "raw_request": req.raw_request.strip(),
         "draft_jd": req.draft_jd.strip() if req.draft_jd else None,
         "currency": req.currency,
+        "date_days": max(1, min(90, req.date_days)),
         "skip_plan_review": req.skip_plan_review,
     }
     return StreamingResponse(

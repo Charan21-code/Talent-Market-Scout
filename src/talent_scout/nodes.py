@@ -69,17 +69,25 @@ def intake_and_load_prefs(
     prompt = [
         SystemMessage(
             content=(
-                "You are a Talent Market Scout intake assistant for Joveo. "
-                "Check if the hiring request has BOTH a specific job role/specialization AND a specific city/location. "
-                "Examples of AMBIGUOUS: 'Engineer, Texas' (specialization unclear; state is too broad), "
-                "'Developer' (missing location & stack), 'Data Analyst' (missing location). "
-                "Examples of CLEAR: 'Data Analyst, Bangalore', 'Senior Python Backend Engineer, Austin TX'. "
-                "If ambiguous, set is_clear=False and generate 1-3 non-overlapping clarifying questions tailored ONLY to "
-                "what is missing or vague in this specific request: ask AT MOST ONE question per missing dimension "
-                "(e.g., 1 for target city/country if location is missing/broad, 1 for role specialization/stack if role "
-                "is vague, and optionally 1 for seniority or remote/onsite preference). NEVER ask two questions about "
-                "the same thing (such as asking for city and country separately), and NEVER re-ask for details already provided. "
-                "If clear, set is_clear=True, leave questions empty, and also populate `title_variants` (2-4 variants) "
+                "You are a disciplined Talent Market Scout intake analyst for Joveo. "
+                "Evaluate the hiring request across THREE required dimensions:\n"
+                "1. ROLE / SPECIALIZATION: Must be a specific role (e.g. 'Data Analyst', 'Python Backend Engineer'). "
+                "Generic terms like 'Engineer' or 'Developer' are AMBIGUOUS.\n"
+                "2. LOCATION: Must be a specific city or metro area (e.g. 'Bangalore', 'Austin, TX', 'Remote US'). "
+                "Missing location or broad states/countries like 'Texas' or 'India' alone are AMBIGUOUS.\n"
+                "3. ROLE LEVEL / SENIORITY: Must specify experience level (e.g. 'Fresher / Entry-level', 'Junior', "
+                "'Mid-level', 'Senior', 'Staff / Lead'). If no level is mentioned, it is MISSING.\n\n"
+                "RULES:\n"
+                "- If ANY of the 3 dimensions is missing or ambiguous, set is_clear=False and generate 1-3 crisp, "
+                "non-overlapping clarifying questions (AT MOST ONE question per missing dimension).\n"
+                "- Whenever role level/seniority is not explicitly stated, ALWAYS include a concise question asking "
+                "for the target role level (e.g., 'What role level are you targeting (e.g., Fresher/Entry, Mid-level, Senior, or Lead)?').\n"
+                "- NEVER ask two questions about the same dimension, and NEVER re-ask details already provided.\n"
+                "- Examples:\n"
+                "  * 'Data Analyst, Bangalore' -> is_clear=False, questions=['What role level are you targeting (e.g., Fresher/Entry, Mid-level, Senior, or Lead)?']\n"
+                "  * 'Engineer, Texas' -> is_clear=False, questions=['Which engineering specialization are you hiring for (e.g., Software, Data, Mechanical)?', 'Which city in Texas (e.g., Austin, Dallas, Houston)?', 'What role level are you targeting (e.g., Fresher/Entry, Mid-level, Senior, or Lead)?']\n"
+                "  * 'Senior Data Analyst, Bangalore' -> is_clear=True, seniority='Senior', questions=[]\n"
+                "- When is_clear=True, also populate `title_variants` (2-4 realistic variants matching the seniority) "
                 "and `country_code` (2-letter ISO code like 'us', 'in', 'gb')."
             )
         ),
@@ -109,13 +117,14 @@ def intake_and_load_prefs(
     )
 
     target_count = state.get("target_count") or saved_prefs.get("target_count", 25)
+    date_days = int(state.get("date_days") or 30)
     search_plan: dict[str, Any] | None = None
     if check.is_clear and check.title_variants:
         search_plan = {
             "title_variants": check.title_variants[:4],
             "location": check.location,
             "country_code": (check.country_code or "us").lower(),
-            "date_days": 30,
+            "date_days": date_days,
             "target_count": target_count,
             "rationale": "Planned during intake for clear request.",
         }
@@ -145,12 +154,16 @@ def route_after_intake(state: ScoutState) -> str:
 
 def clarify_user(state: ScoutState, config: RunnableConfig) -> dict[str, Any]:
     """Step 2 (HITL Pause #1): Interrupt and resume with the user's answers."""
-    questions = state.get("clarifying_questions") or []
+    questions = list(state.get("clarifying_questions") or [])
     if not questions:
         if not state.get("role"):
             questions.append("What specific job title or specialization are you hiring for?")
         if not state.get("location"):
             questions.append("Which target city or country is this role based in?")
+        if not state.get("seniority"):
+            questions.append(
+                "What role level are you targeting (e.g., Fresher/Entry, Mid-level, Senior, or Lead)?"
+            )
         if not questions:
             questions.append(
                 f"Could you narrow down the specialization or target city for '{state.get('raw_request', '')}'?"
@@ -241,6 +254,8 @@ def plan_search(state: ScoutState, config: RunnableConfig) -> dict[str, Any]:
     ]
     plan = invoke_structured_with_retry(llm, SearchPlan, prompt)
     plan_dict = plan.model_dump()
+    if state.get("date_days"):
+        plan_dict["date_days"] = int(state["date_days"])
 
     # Align currency with country if user didn't explicitly override
     default_ccy = COUNTRY_DEFAULT_CURRENCY.get(plan.country_code.lower(), "USD")

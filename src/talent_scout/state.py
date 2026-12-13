@@ -30,6 +30,7 @@ class ScoutState(TypedDict, total=False):
     remote_preference: Optional[str]
     currency: str
     target_count: int
+    date_days: int
 
     # Step 2: Human-in-the-loop clarification
     request_clear: bool

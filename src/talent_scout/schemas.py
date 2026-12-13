@@ -9,12 +9,16 @@ class ClarificationCheck(BaseModel):
     """Structured assessment of whether a hiring request is clear enough to search."""
 
     is_clear: bool = Field(
-        description="True if role and location are specific enough to search; False if ambiguous."
+        description=(
+            "True ONLY if specific role/specialization, target city/region, AND target "
+            "role level/seniority are all clear; False if any is missing or ambiguous."
+        )
     )
     role: str = Field(description="Extracted or inferred job role/title.")
     location: str = Field(description="Extracted or inferred city/region/country.")
     seniority: Optional[str] = Field(
-        default=None, description="Optional seniority level (e.g., Junior, Mid, Senior, Lead)."
+        default=None,
+        description="Target role level/seniority (e.g., Fresher/Entry, Mid-level, Senior, Lead/Staff).",
     )
     remote_preference: Optional[str] = Field(
         default=None, description="Optional work mode (remote, hybrid, onsite)."
