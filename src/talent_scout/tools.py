@@ -134,12 +134,14 @@ def dedupe_postings(postings: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def resolve_jobs_provider() -> str:
     """Resolve which Jobs API provider to use from JOBS_API_PROVIDER or available keys."""
     explicit = os.getenv("JOBS_API_PROVIDER", "auto").strip().lower()
-    if explicit in {"jsearch", "adzuna", "remotive"}:
+    if explicit in {"jsearch", "adzuna", "remotive", "all"}:
         return explicit
 
-    if os.getenv("JSEARCH_API_KEY", "").strip():
+    has_jsearch = bool(os.getenv("JSEARCH_API_KEY", "").strip())
+    has_adzuna = bool(os.getenv("ADZUNA_APP_ID", "").strip() and os.getenv("ADZUNA_APP_KEY", "").strip())
+    if has_jsearch:
         return "jsearch"
-    if os.getenv("ADZUNA_APP_ID", "").strip() and os.getenv("ADZUNA_APP_KEY", "").strip():
+    if has_adzuna:
         return "adzuna"
     return "remotive"
 
@@ -344,6 +346,40 @@ def search_jobs(
         Dictionary with 'ok', 'total_available', 'postings', and optional 'error'.
     """
     provider = resolve_jobs_provider()
+    if provider == "all":
+        combined: list[dict[str, Any]] = []
+        errors: list[str] = []
+        if os.getenv("ADZUNA_APP_ID", "").strip() and os.getenv("ADZUNA_APP_KEY", "").strip():
+            adz = fetch_adzuna_postings(
+                query=query,
+                location=location,
+                country_code=country_code,
+                max_days_old=max_days_old,
+                results_per_page=results_per_page,
+                page=page,
+            )
+            combined.extend(adz.get("postings") or [])
+            if not adz.get("ok") and adz.get("error"):
+                errors.append(adz["error"])
+        if os.getenv("JSEARCH_API_KEY", "").strip():
+            js = fetch_jsearch_postings(
+                query=query,
+                location=location,
+                country_code=country_code,
+                max_days_old=max_days_old,
+                results_per_page=results_per_page,
+                page=page,
+            )
+            combined.extend(js.get("postings") or [])
+            if not js.get("ok") and js.get("error"):
+                errors.append(js["error"])
+        deduped = dedupe_postings(combined)
+        return {
+            "ok": bool(deduped) or not errors,
+            "error": "; ".join(errors) if errors and not deduped else None,
+            "postings": deduped,
+            "total_available": len(deduped),
+        }
     if provider == "jsearch":
         return fetch_jsearch_postings(
             query=query,

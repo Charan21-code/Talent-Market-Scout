@@ -1,6 +1,8 @@
-"""LangGraph StateGraph assembly with MemorySaver checkpointer and InMemoryStore."""
+"""LangGraph StateGraph assembly with MemorySaver/SqliteSaver checkpointer and InMemoryStore."""
 
-from typing import Optional
+from pathlib import Path
+import sqlite3
+from typing import Any, Optional
 
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
@@ -33,8 +35,18 @@ def _fetch_router(state: ScoutState) -> str | list[Send]:
     return fan_out_batches(state)
 
 
+def create_sqlite_checkpointer(db_path: str = ".scout_cache/checkpoints.db") -> Any:
+    """Create a persistent SqliteSaver checkpointer for server restarts."""
+    from langgraph.checkpoint.sqlite import SqliteSaver
+
+    path = Path(db_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(path), check_same_thread=False)
+    return SqliteSaver(conn)
+
+
 def build_graph(
-    checkpointer: Optional[MemorySaver] = None,
+    checkpointer: Optional[Any] = None,
     store: Optional[BaseStore] = None,
 ):
     """Build and compile the Talent Market Scout LangGraph."""

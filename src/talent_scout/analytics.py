@@ -230,6 +230,18 @@ def _extract_text_salary(text: str) -> tuple[Optional[float], Optional[float], O
         hi = float(m_usd_full.group(2).replace(",", ""))
         return lo, hi, "USD"
 
+    # Pattern 3: Full INR / ₹ numeric range (e.g., "₹8,00,000 - ₹12,00,000" or "INR 12,00,000")
+    m_inr = re.search(
+        r"(?:₹|rs\.?|inr)\s*([\d,]{5,12})\s*(?:-|to|–)\s*(?:₹|rs\.?|inr)?\s*([\d,]{5,12})",
+        text,
+        re.IGNORECASE,
+    )
+    if m_inr:
+        lo = float(m_inr.group(1).replace(",", ""))
+        hi = float(m_inr.group(2).replace(",", ""))
+        if lo >= 50_000 and hi >= lo:
+            return lo, hi, "INR"
+
     return None, None, None
 
 
@@ -323,14 +335,21 @@ def compute_analytics(
     seniority_counter: Counter[str] = Counter()
     work_mode_counter: Counter[str] = Counter()
 
+    employer_ids: dict[str, list[str]] = defaultdict(list)
+    title_ids: dict[str, list[str]] = defaultdict(list)
+    seniority_ids: dict[str, list[str]] = defaultdict(list)
+    work_mode_ids: dict[str, list[str]] = defaultdict(list)
+
     for idx, p in enumerate(postings):
         pid = str(p.get("id") or f"idx-{idx}")
         company = (p.get("company") or "Unknown Employer").strip()
         if company and company.lower() != "unknown employer":
             employer_counter[company] += 1
+            employer_ids[company].append(pid)
         title = (p.get("title") or "").strip()
         if title:
             title_counter[title] += 1
+            title_ids[title].append(pid)
 
         dt = _parse_created_dt(p.get("created") or "")
         if dt is not None:
@@ -345,13 +364,16 @@ def compute_analytics(
         # Salary: prefer API metadata unless missing, then fallback to LLM text extraction
         s_min = normalize_annual_salary(p.get("salary_min"), p.get("salary_period"))
         s_max = normalize_annual_salary(p.get("salary_max"), p.get("salary_period"))
+        salary_ccy = (p.get("salary_currency") or "").strip().upper()
         if s_min is None and s_max is None:
             s_min = normalize_annual_salary(ext.get("salary_min_annual"), "annual")
             s_max = normalize_annual_salary(ext.get("salary_max_annual"), "annual")
+            salary_ccy = (ext.get("salary_currency") or salary_ccy).strip().upper()
 
-        # Exclude predicted-only Adzuna estimates if marked predicted and no explicit text salary
+        # Exclude predicted-only Adzuna estimates and mismatched currencies (e.g. USD in an INR run)
         is_predicted = bool(p.get("salary_is_predicted")) and ext.get("salary_min_annual") is None
-        if not is_predicted and (s_min is not None or s_max is not None):
+        ccy_matches = not salary_ccy or salary_ccy == target_currency.upper()
+        if not is_predicted and ccy_matches and (s_min is not None or s_max is not None):
             if s_min is not None and s_max is not None:
                 mid = (s_min + s_max) / 2.0
             else:
@@ -370,8 +392,10 @@ def compute_analytics(
 
         if ext.get("seniority") and ext["seniority"] != "Unknown":
             seniority_counter[ext["seniority"]] += 1
+            seniority_ids[ext["seniority"]].append(pid)
         if ext.get("work_mode") and ext["work_mode"] != "Unknown":
             work_mode_counter[ext["work_mode"]] += 1
+            work_mode_ids[ext["work_mode"]].append(pid)
 
     # Salary statistics
     mid_salaries.sort()
@@ -439,15 +463,19 @@ def compute_analytics(
         "recent_7d_count": recent_7d,
         "recent_30d_count": recent_30d,
         "top_employers": [
-            {"company": c, "count": n} for c, n in employer_counter.most_common(5)
+            {"company": c, "count": n, "evidence_ids": employer_ids[c][:5]}
+            for c, n in employer_counter.most_common(5)
         ],
         "top_titles": [
-            {"title": t, "count": n} for t, n in title_counter.most_common(5)
+            {"title": t, "count": n, "evidence_ids": title_ids[t][:5]}
+            for t, n in title_counter.most_common(5)
         ],
         "compensation": salary_stats,
         "top_skills": top_skills,
         "seniority_breakdown": dict(seniority_counter),
+        "seniority_evidence_ids": {k: v[:5] for k, v in seniority_ids.items()},
         "work_mode_breakdown": dict(work_mode_counter),
+        "work_mode_evidence_ids": {k: v[:5] for k, v in work_mode_ids.items()},
         "jd_gap": jd_gap,
         "posting_lookup": {
             pid: {
