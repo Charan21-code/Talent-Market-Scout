@@ -9,7 +9,7 @@ The agent is built as an explicit **LangGraph `StateGraph`** backed by a typed `
 - **Persistent Checkpointing & Run History:** The FastAPI backend (`api.py`) compiles the graph with `SqliteSaver` (`.scout_cache/checkpoints.db`) and stores completed briefs in SQLite (`.scout_cache/runs.db`) while streaming node-level updates over Server-Sent Events (SSE) to the React Spotlight UI. `InMemoryStore` persists user currency preferences across separate `thread_id`s.
 
 ## 2. Human-in-the-Loop (HITL)
-- **Pause #1 (`clarify_user`):** `route_after_intake` inspects `request_clear` (enforcing role, city/region, and seniority level). Ambiguous inputs (e.g., `"Engineer, Texas"` or `"Data Analyst, Bangalore"` without seniority) route to `clarify_user`, which calls `interrupt({"type": "clarification", "questions": [...]})`. Both the CLI and React/Streamlit UIs catch `__interrupt__`, collect 1–3 answers, and resume the exact same node via `Command(resume=answers)`.
+- **Pause #1 (`clarify_user`):** `route_after_intake` inspects `request_clear` (enforcing role, city/region, and seniority level). Ambiguous inputs (e.g., `"Engineer, Texas"` or `"Data Analyst, Bangalore"` without seniority) route to `clarify_user`, which calls `interrupt({"type": "clarification", "questions": [...]})`. The React UI catches `__interrupt__` over SSE, collects 1–3 answers, and resumes the exact same node via `Command(resume=answers)`.
 - **Pause #2 (`review_plan`, optional):** Allows a Customer Success Manager to inspect/edit generated title variants, location, and seniority before spending Jobs API quota.
 
 ## 3. Failure Modes (Honest Assessment)

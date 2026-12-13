@@ -26,7 +26,7 @@ flowchart TD
 ```
 
 ### Key Features
-- **Explicit LangGraph `StateGraph` (`src/talent_scout/graph.py`):** Typed `ScoutState` with `SqliteSaver` persistent checkpointer (`.scout_cache/checkpoints.db`) for thread-safe pause/resume across restarts, `MemorySaver` fallback for CLI/tests, and `InMemoryStore` for cross-run user preferences (e.g., preferred currency).
+- **Explicit LangGraph `StateGraph` (`src/talent_scout/graph.py`):** Typed `ScoutState` with `SqliteSaver` persistent checkpointer (`.scout_cache/checkpoints.db`) for thread-safe pause/resume across restarts, `MemorySaver` fallback for tests, and `InMemoryStore` for cross-run user preferences (e.g., preferred currency).
 - **Human-in-the-Loop (`interrupt` + `Command(resume=...)`):**
   1. **Clarification Pause:** Automatically pauses when role, city/region, or seniority level is missing/ambiguous (e.g., `"Engineer, Texas"` or `"Data Analyst, Bangalore"`) and resumes with 1–3 targeted answers.
   2. **Optional Plan Review Pause:** Lets a Customer Success Manager inspect or edit title variants, location, and seniority before querying the Jobs API.
@@ -69,7 +69,7 @@ flowchart TD
 
 ## How to Run
 
-### 1. FastAPI + React Web UI (Recommended)
+### 1. FastAPI + React Web UI
 Start the FastAPI backend (which also serves the built `frontend/dist` bundle):
 ```bash
 uvicorn talent_scout.api:app --reload --port 8000
@@ -81,24 +81,7 @@ npm run dev
 ```
 Supports live LangGraph Spotlight execution over SSE, interactive HITL pause cards, Recent Runs history, Evidence Explorer filtering, Draft JD Skill Gap checks, and Markdown/JSON copy & export.
 
-### 2. Streamlit Web UI (Alternative)
-```bash
-streamlit run app.py
-```
-
-### 3. Interactive CLI
-```bash
-# Clear request
-python -m talent_scout.cli "Senior Data Analyst, Bangalore" --out samples/clear_run
-
-# Ambiguous request (triggers HITL pause)
-python -m talent_scout.cli "Engineer, Texas" --out samples/ambiguous_run
-
-# Enable optional 2nd pause (Search Plan Review) + Draft JD comparison
-python -m talent_scout.cli "Senior Backend Engineer, Austin TX" --review-plan --jd-file my_jd.txt
-```
-
-### 4. Run Automated Tests
+### 2. Run Automated Tests
 ```bash
 pytest -v
 ```
