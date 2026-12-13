@@ -1,6 +1,7 @@
 """LangGraph node implementations and conditional routing functions."""
 
 import json
+import re
 from typing import Any
 
 from langchain_core.messages import HumanMessage, SystemMessage
@@ -21,7 +22,22 @@ from talent_scout.tools import COUNTRY_DEFAULT_CURRENCY, dedupe_postings, search
 
 MIN_ENOUGH_POSTINGS = 15
 MAX_RETRIES = 2
-BATCH_SIZE = 13
+BATCH_SIZE = 8
+
+
+def _compact_description(desc: str, head_chars: int = 200) -> str:
+    """Keep opening summary plus any salary/compensation snippet found later in the JD."""
+    text = desc or ""
+    if len(text) <= head_chars:
+        return text
+    head = text[:head_chars]
+    tail = text[head_chars:]
+    m = re.search(r"(salary|ctc|lpa|compensation|per\s+annum|₹|\$)", tail, re.IGNORECASE)
+    if not m:
+        return head
+    start = max(0, m.start() - 30)
+    end = min(len(tail), m.start() + 90)
+    return f"{head} ... {tail[start:end]}"
 
 
 def _resolve_llm(config: RunnableConfig) -> Any:
@@ -55,12 +71,15 @@ def intake_and_load_prefs(
         SystemMessage(
             content=(
                 "You are a Talent Market Scout intake assistant for Joveo. "
-                "Evaluate if the hiring request has both a specific job role AND a specific location. "
-                "Examples of AMBIGUOUS requests: 'Engineer, Texas' (engineer type unclear; Texas is a whole state), "
-                "'Developer' (missing location & stack), 'Manager in US' (too broad). "
-                "Examples of CLEAR requests: 'Data Analyst, Bangalore', 'Senior Python Backend Engineer, Austin TX', "
-                "'Registered Nurse, London UK'. "
-                "If ambiguous, set is_clear=False and write 1-3 concise, targeted clarifying questions. "
+                "Check if the hiring request has BOTH a specific job role/specialization AND a specific city/location. "
+                "Examples of AMBIGUOUS: 'Engineer, Texas' (specialization unclear; state is too broad), "
+                "'Developer' (missing location & stack), 'Data Analyst' (missing location). "
+                "Examples of CLEAR: 'Data Analyst, Bangalore', 'Senior Python Backend Engineer, Austin TX'. "
+                "If ambiguous, set is_clear=False and generate 1-3 non-overlapping clarifying questions tailored ONLY to "
+                "what is missing or vague in this specific request: ask AT MOST ONE question per missing dimension "
+                "(e.g., 1 for target city/country if location is missing/broad, 1 for role specialization/stack if role "
+                "is vague, and optionally 1 for seniority or remote/onsite preference). NEVER ask two questions about "
+                "the same thing (such as asking for city and country separately), and NEVER re-ask for details already provided. "
                 "If clear, set is_clear=True and leave questions empty."
             )
         ),
@@ -73,7 +92,7 @@ def intake_and_load_prefs(
         check.currency
         or state.get("currency")
         or saved_prefs.get("currency")
-        or "USD"
+        or ""
     ).upper()
 
     # Persist user currency preference in LangGraph Store for future runs
@@ -113,9 +132,16 @@ def route_after_intake(state: ScoutState) -> str:
 
 def clarify_user(state: ScoutState, config: RunnableConfig) -> dict[str, Any]:
     """Step 2 (HITL Pause #1): Interrupt and resume with the user's answers."""
-    questions = state.get("clarifying_questions") or [
-        "Could you specify the exact role specialization and target city?"
-    ]
+    questions = state.get("clarifying_questions") or []
+    if not questions:
+        if not state.get("role"):
+            questions.append("What specific job title or specialization are you hiring for?")
+        if not state.get("location"):
+            questions.append("Which target city or country is this role based in?")
+        if not questions:
+            questions.append(
+                f"Could you narrow down the specialization or target city for '{state.get('raw_request', '')}'?"
+            )
     answers = interrupt(
         {
             "type": "clarification",
@@ -341,7 +367,7 @@ def extract_batch(batch_state: dict[str, Any], config: RunnableConfig) -> dict[s
         {
             "posting_id": str(p.get("id", "")),
             "title": p.get("title", ""),
-            "description": (p.get("description") or "")[:280],
+            "description": _compact_description(p.get("description") or ""),
         }
         for p in chunk
     ]
@@ -465,6 +491,15 @@ def write_brief(state: ScoutState, config: RunnableConfig) -> dict[str, Any]:
             for s in analytics_for_llm["top_skills"][:10]
         ]
 
+    currency = (state.get("currency") or "USD").upper()
+    inr_rule = (
+        "\n6. IMPORTANT: Currency is INR. Express ALL salary figures in Lakhs and Indian numbering system ONLY "
+        "(e.g., '₹14.75 Lakhs (₹14,75,000)' or '₹11.90 – 15.80 Lakhs / year'), using the pre-formatted INR fields "
+        "in `compensation`. NEVER use millions (M) or Western comma grouping."
+        if currency == "INR"
+        else ""
+    )
+
     prompt = [
         SystemMessage(
             content=(
@@ -476,6 +511,7 @@ def write_brief(state: ScoutState, config: RunnableConfig) -> dict[str, Any]:
                 "3. Attach the exact `evidence_ids` from the analytics data to each insight.\n"
                 "4. If postings_analysed is very low (<15) or salary disclosure is low, state it honestly in assumptions.\n"
                 "5. Make the Campaign Strategy actionable for programmatic job advertising."
+                f"{inr_rule}"
             )
         ),
         HumanMessage(

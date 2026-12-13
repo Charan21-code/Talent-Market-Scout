@@ -4,6 +4,8 @@ from talent_scout.analytics import (
     canonicalize_skill,
     compute_analytics,
     confidence_for_count,
+    format_currency_value,
+    format_indian_number,
     normalize_annual_salary,
 )
 
@@ -97,3 +99,10 @@ def test_compute_analytics_dedupes_skills_per_posting_and_computes_iqr():
 
     assert summary["jd_gap"]["matched_skills"] == ["SQL", "Python"]
     assert "PostgreSQL" in summary["jd_gap"]["missing_top_skills"]
+
+
+def test_inr_indian_number_and_lakhs_formatting():
+    assert format_indian_number(1475000) == "14,75,000"
+    assert format_indian_number(95000) == "95,000"
+    assert format_currency_value(1475000, "INR") == "₹14.75 Lakhs (₹14,75,000)"
+    assert format_currency_value(100000, "USD") == "USD 100,000"

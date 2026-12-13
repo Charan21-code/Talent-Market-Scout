@@ -15,6 +15,7 @@ SRC_DIR = ROOT_DIR / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
+from talent_scout.analytics import format_currency_value  # noqa: E402
 from talent_scout.graph import build_graph  # noqa: E402
 from talent_scout.llm import DEFAULT_MODELS, SUPPORTED_PROVIDERS  # noqa: E402
 
@@ -238,7 +239,7 @@ elif result and result.get("brief_json"):
     k1.metric("Postings Analysed", analytics.get("total_postings", 0))
     med = comp.get("median")
     ccy = comp.get("currency", "USD")
-    k2.metric("Median Annual Pay", f"{ccy} {int(med):,}" if med else "Not disclosed")
+    k2.metric("Median Annual Pay", format_currency_value(med, ccy) if med else "Not disclosed")
     k3.metric("Pay Disclosure Rate", f"{comp.get('disclosure_rate_pct', 0)}%")
     k4.metric("Hiring Outlook", brief.get("hiring_outlook", {}).get("rating", "N/A"))
 

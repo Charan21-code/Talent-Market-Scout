@@ -167,11 +167,16 @@ def fetch_jsearch_postings(
     date_posted = "week" if max_days_old <= 7 else ("month" if max_days_old <= 31 else "all")
     num_pages = max(1, min(3, (results_per_page + 9) // 10))
 
-    url = "https://jsearch.p.rapidapi.com/search"
-    headers = {
-        "x-rapidapi-key": api_key,
-        "x-rapidapi-host": "jsearch.p.rapidapi.com",
-    }
+    is_openwebninja = api_key.startswith("ak_") or "openwebninja" in os.getenv("JSEARCH_BASE_URL", "").lower()
+    if is_openwebninja:
+        url = os.getenv("JSEARCH_BASE_URL", "https://api.openwebninja.com/jsearch/search").strip()
+        headers = {"X-API-KEY": api_key}
+    else:
+        url = "https://jsearch.p.rapidapi.com/search"
+        headers = {
+            "x-rapidapi-key": api_key,
+            "x-rapidapi-host": "jsearch.p.rapidapi.com",
+        }
     params = {
         "query": search_query,
         "page": str(page),
@@ -191,7 +196,7 @@ def fetch_jsearch_postings(
                 continue
             resp.raise_for_status()
             data = resp.json()
-            raw_results = data.get("data", []) or []
+            raw_results = (data.get("data", []) or [])[:results_per_page]
             normalized = [normalize_jsearch_posting(r, country_code=country) for r in raw_results]
             return {
                 "ok": True,

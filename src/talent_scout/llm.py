@@ -57,7 +57,7 @@ DEFAULT_MODELS: dict[str, str] = {
     "gemini": "gemini-3.5-flash-lite",
     "openai": "gpt-4o-mini",
     "anthropic": "claude-3-5-sonnet-latest",
-    "groq": "openai/gpt-oss-120b",
+    "groq": "openai/gpt-oss-20b",
     "ollama": "llama3.2",
     "openai_compatible": "local-model",
 }
@@ -149,12 +149,23 @@ def invoke_structured_with_retry(
     max_attempts: int = 3,
 ) -> T:
     """Invoke an LLM with structured output and retry with backoff on rate limits/malformed output."""
+    from langchain_core.messages import SystemMessage
+
     structured = llm.with_structured_output(schema)
+    use_json_mode = False
     last_err: Optional[Exception] = None
     for attempt in range(max_attempts):
         sem = acquire_rate_limit(llm)
         try:
-            result = structured.invoke(messages)
+            if use_json_mode:
+                fields = ", ".join(schema.model_fields.keys())
+                json_hint = SystemMessage(
+                    content=f"Respond with valid JSON only, containing keys: {fields}."
+                )
+                active_structured = llm.with_structured_output(schema, method="json_mode")
+                result = active_structured.invoke([json_hint, *messages])
+            else:
+                result = structured.invoke(messages)
             if isinstance(result, schema):
                 return result
             return schema.model_validate(result)
@@ -164,6 +175,8 @@ def invoke_structured_with_retry(
             # Fail fast on auth or missing-model errors
             if any(code in msg for code in ("401", "403", "404", "not_found", "authentication")):
                 break
+            if "tool_use_failed" in msg:
+                use_json_mode = True
             if attempt < max_attempts - 1:
                 is_rate_limit = any(
                     tok in msg for tok in ("429", "rate_limit", "resource_exhausted", "quota", "timeout")

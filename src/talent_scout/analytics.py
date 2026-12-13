@@ -115,6 +115,35 @@ def confidence_for_count(posting_count: int) -> str:
     return "Low"
 
 
+def format_indian_number(amount: float) -> str:
+    """Format an integer/float using the Indian numbering system (e.g., 14,75,000)."""
+    n = int(round(amount))
+    sign = "-" if n < 0 else ""
+    s = str(abs(n))
+    if len(s) <= 3:
+        return f"{sign}{s}"
+    last3 = s[-3:]
+    rest = s[:-3]
+    groups = []
+    while len(rest) > 2:
+        groups.append(rest[-2:])
+        rest = rest[:-2]
+    if rest:
+        groups.append(rest)
+    return f"{sign}{','.join(reversed(groups))},{last3}"
+
+
+def format_currency_value(amount: Optional[float], currency: str = "USD") -> str:
+    """Format a salary figure; uses Lakhs + Indian numbering system when currency is INR."""
+    if amount is None:
+        return "Not disclosed"
+    ccy = (currency or "USD").strip().upper()
+    if ccy == "INR":
+        lakhs = amount / 100_000.0
+        return f"₹{lakhs:.2f} Lakhs (₹{format_indian_number(amount)})"
+    return f"{ccy} {int(round(amount)):,}"
+
+
 def _percentile(sorted_vals: list[float], pct: float) -> float:
     """Compute linear-interpolated percentile on a non-empty sorted list."""
     if len(sorted_vals) == 1:
@@ -217,16 +246,25 @@ def compute_analytics(
     mid_salaries.sort()
     disclosed_count = len(mid_salaries)
     disclosure_pct = round((disclosed_count / total) * 100, 1) if total > 0 else 0.0
+    med_val = round(statistics.median(mid_salaries), 0) if disclosed_count else None
+    p25_val = round(_percentile(mid_salaries, 0.25), 0) if disclosed_count else None
+    p75_val = round(_percentile(mid_salaries, 0.75), 0) if disclosed_count else None
+    min_val = round(mid_salaries[0], 0) if disclosed_count else None
+    max_val = round(mid_salaries[-1], 0) if disclosed_count else None
+
     salary_stats: dict[str, Any] = {
         "disclosed_count": disclosed_count,
         "disclosure_rate_pct": disclosure_pct,
         "currency": target_currency,
         "period": "annual",
-        "median": round(statistics.median(mid_salaries), 0) if disclosed_count else None,
-        "p25": round(_percentile(mid_salaries, 0.25), 0) if disclosed_count else None,
-        "p75": round(_percentile(mid_salaries, 0.75), 0) if disclosed_count else None,
-        "min": round(mid_salaries[0], 0) if disclosed_count else None,
-        "max": round(mid_salaries[-1], 0) if disclosed_count else None,
+        "median": med_val,
+        "p25": p25_val,
+        "p75": p75_val,
+        "min": min_val,
+        "max": max_val,
+        "median_formatted": format_currency_value(med_val, target_currency) if med_val else None,
+        "p25_formatted": format_currency_value(p25_val, target_currency) if p25_val else None,
+        "p75_formatted": format_currency_value(p75_val, target_currency) if p75_val else None,
         "evidence_ids": salary_evidence_ids[:10],
     }
 
