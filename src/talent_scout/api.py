@@ -1,14 +1,16 @@
 """FastAPI + SSE backend for the Talent Market Scout Agent."""
 
+from datetime import datetime, timezone
 import json
 import os
+import sqlite3
 import time
 import uuid
 from pathlib import Path
 from typing import Any, Optional
 
 from dotenv import load_dotenv
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -37,6 +39,53 @@ def get_graph():
     if _graph is None:
         _graph = build_graph(checkpointer=create_sqlite_checkpointer())
     return _graph
+
+
+def _runs_conn() -> sqlite3.Connection:
+    path = Path(".scout_cache/runs.db")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(path), check_same_thread=False)
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS runs (
+            thread_id TEXT PRIMARY KEY,
+            role TEXT,
+            location TEXT,
+            currency TEXT,
+            postings_count INTEGER,
+            rating TEXT,
+            created_at TEXT,
+            payload_json TEXT
+        )
+        """
+    )
+    conn.commit()
+    return conn
+
+
+def _save_run(payload: dict[str, Any]) -> None:
+    brief = payload.get("brief_json") or {}
+    stats = payload.get("analytics_summary") or {}
+    outlook = (brief.get("hiring_outlook") or {}).get("rating") or "N/A"
+    with _runs_conn() as conn:
+        conn.execute(
+            """
+            INSERT OR REPLACE INTO runs
+            (thread_id, role, location, currency, postings_count, rating, created_at, payload_json)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                payload["thread_id"],
+                payload.get("role") or "Unknown Role",
+                payload.get("location") or "Unknown Location",
+                payload.get("currency") or "USD",
+                int(stats.get("total_postings") or 0),
+                outlook,
+                datetime.now(timezone.utc).isoformat(),
+                json.dumps(payload, default=str),
+            ),
+        )
+        conn.commit()
 
 
 class StartScoutRequest(BaseModel):
@@ -137,21 +186,21 @@ def _stream_graph(
 
         if not interrupted:
             state = graph.get_state(config).values or {}
-            yield _sse(
-                "complete",
-                {
-                    "thread_id": thread_id,
-                    "total_ms": round((time.perf_counter() - t_start) * 1000),
-                    "role": state.get("role"),
-                    "location": state.get("location"),
-                    "currency": state.get("currency"),
-                    "brief_json": state.get("brief_json"),
-                    "brief_markdown": state.get("brief_markdown"),
-                    "analytics_summary": state.get("analytics_summary"),
-                    "execution_trace": state.get("execution_trace") or [],
-                    "errors": state.get("errors") or [],
-                },
-            )
+            payload = {
+                "thread_id": thread_id,
+                "total_ms": round((time.perf_counter() - t_start) * 1000),
+                "role": state.get("role"),
+                "location": state.get("location"),
+                "currency": state.get("currency"),
+                "brief_json": state.get("brief_json"),
+                "brief_markdown": state.get("brief_markdown"),
+                "analytics_summary": state.get("analytics_summary"),
+                "execution_trace": state.get("execution_trace") or [],
+                "errors": state.get("errors") or [],
+            }
+            if payload.get("brief_json"):
+                _save_run(payload)
+            yield _sse("complete", payload)
     except Exception as exc:  # noqa: BLE001
         yield _sse("error", {"thread_id": thread_id, "message": str(exc)})
 
@@ -167,6 +216,53 @@ def get_config() -> dict[str, Any]:
         "jobs_providers": ["auto", "all", "adzuna", "jsearch", "remotive"],
         "env_jobs_provider": os.getenv("JOBS_API_PROVIDER", "auto").strip().lower(),
     }
+
+
+@app.get("/api/runs")
+def list_recent_runs() -> list[dict[str, Any]]:
+    with _runs_conn() as conn:
+        rows = conn.execute(
+            """
+            SELECT thread_id, role, location, currency, postings_count, rating, created_at
+            FROM runs
+            ORDER BY created_at DESC
+            LIMIT 15
+            """
+        ).fetchall()
+    return [
+        {
+            "thread_id": r[0],
+            "role": r[1],
+            "location": r[2],
+            "currency": r[3],
+            "postings_count": r[4],
+            "rating": r[5],
+            "created_at": r[6],
+        }
+        for r in rows
+    ]
+
+
+@app.get("/api/runs/{thread_id}")
+def get_recent_run(thread_id: str) -> dict[str, Any]:
+    with _runs_conn() as conn:
+        row = conn.execute(
+            "SELECT payload_json FROM runs WHERE thread_id = ?",
+            (thread_id,),
+        ).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="Run not found")
+    return json.loads(row[0])
+
+
+@app.delete("/api/runs/{thread_id}")
+def delete_recent_run(thread_id: str) -> dict[str, bool]:
+    with _runs_conn() as conn:
+        cur = conn.execute("DELETE FROM runs WHERE thread_id = ?", (thread_id,))
+        conn.commit()
+    if cur.rowcount == 0:
+        raise HTTPException(status_code=404, detail="Run not found")
+    return {"deleted": True}
 
 
 @app.post("/api/scout/start")

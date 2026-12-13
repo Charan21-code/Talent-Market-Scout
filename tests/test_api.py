@@ -45,6 +45,19 @@ def test_api_scout_start_streams_sse_events(monkeypatch):
     assert "event: node_update" in body
     assert "event: complete" in body
 
+    runs_resp = client.get("/api/runs")
+    assert runs_resp.status_code == 200
+    runs = runs_resp.json()
+    assert len(runs) >= 1
+    latest_id = runs[0]["thread_id"]
+    detail_resp = client.get(f"/api/runs/{latest_id}")
+    assert detail_resp.status_code == 200
+    assert detail_resp.json()["brief_json"] is not None
+
+    del_resp = client.delete(f"/api/runs/{latest_id}")
+    assert del_resp.status_code == 200
+    assert del_resp.json()["deleted"] is True
+
 
 def test_compute_analytics_attaches_evidence_ids_and_filters_mismatched_currency():
     postings = [

@@ -192,7 +192,7 @@ def format_currency_value(amount: Optional[float], currency: str = "USD") -> str
     ccy = (currency or "USD").strip().upper()
     if ccy == "INR":
         lakhs = amount / 100_000.0
-        return f"₹{lakhs:.2f} Lakhs (₹{format_indian_number(amount)})"
+        return f"₹{lakhs:.2f} Lakhs"
     return f"{ccy} {int(round(amount)):,}"
 
 

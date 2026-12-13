@@ -20,6 +20,7 @@ export interface InterruptPayload {
   questions?: string[]
   current_role?: string
   current_location?: string
+  seniority?: string
   search_plan?: {
     title_variants?: string[]
     location?: string
@@ -101,6 +102,16 @@ export interface MarketBrief {
     retries_used: number
     assumptions: string[]
   }
+}
+
+export interface RecentRunSummary {
+  thread_id: string
+  role: string
+  location: string
+  currency: string
+  postings_count: number
+  rating: string
+  created_at: string
 }
 
 export interface CompletePayload {

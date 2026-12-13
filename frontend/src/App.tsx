@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronDown, ChevronUp, Compass, Home, Play, RotateCcw, Settings2, Sparkles } from 'lucide-react'
+import { ChevronDown, ChevronUp, Compass, History, Home, Play, RotateCcw, Settings2, Sparkles, X } from 'lucide-react'
 import { BriefDashboard } from './components/BriefDashboard'
 import { LandingPage } from './components/LandingPage'
 import { PipelineTrace } from './components/PipelineTrace'
 import { streamScoutSSE } from './sse'
-import type { AgentConfig, CompletePayload, InterruptPayload, NodeEvent } from './types'
+import type { AgentConfig, CompletePayload, InterruptPayload, NodeEvent, RecentRunSummary } from './types'
 
 export function App() {
   const [view, setView] = useState<'landing' | 'workspace'>('landing')
@@ -30,11 +30,20 @@ export function App() {
   const [clarifyAnswers, setClarifyAnswers] = useState<Record<string, string>>({})
   const [planTitles, setPlanTitles] = useState('')
   const [planLocation, setPlanLocation] = useState('')
+  const [planSeniority, setPlanSeniority] = useState('')
   const [planDays, setPlanDays] = useState(30)
 
   const [result, setResult] = useState<CompletePayload | null>(null)
+  const [recentRuns, setRecentRuns] = useState<RecentRunSummary[]>([])
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const abortRef = useRef<AbortController | null>(null)
+
+  const refreshRecentRuns = () => {
+    fetch('/api/runs')
+      .then((r) => (r.ok ? r.json() : []))
+      .then((items: RecentRunSummary[]) => setRecentRuns(items))
+      .catch(() => {})
+  }
 
   useEffect(() => {
     fetch('/api/config')
@@ -46,6 +55,7 @@ export function App() {
         setJobsProvider(cfg.env_jobs_provider || 'auto')
       })
       .catch(() => { })
+    refreshRecentRuns()
   }, [])
 
   const handleProviderChange = (next: string) => {
@@ -76,6 +86,7 @@ export function App() {
       } else if (payload.type === 'plan_review') {
         setPlanTitles((payload.search_plan?.title_variants || []).join(', '))
         setPlanLocation(payload.search_plan?.location || '')
+        setPlanSeniority(payload.seniority || '')
         setPlanDays(payload.search_plan?.date_days || 30)
       }
     },
@@ -83,6 +94,7 @@ export function App() {
       setResult(data)
       setInterrupt(null)
       setIsRunning(false)
+      refreshRecentRuns()
       // Automatically minimize the spotlight overlay after a brief beat so Market Brief is visible
       window.setTimeout(() => {
         setIsTimelineFocused(false)
@@ -175,7 +187,52 @@ export function App() {
     setView('workspace')
   }
 
+  const loadRecentRun = async (tid: string) => {
+    abortRef.current?.abort()
+    setIsRunning(false)
+    setInterrupt(null)
+    setErrorMsg(null)
+    setIsTimelineFocused(false)
+    try {
+      const r = await fetch(`/api/runs/${tid}`)
+      if (!r.ok) throw new Error(`Failed to load run (${r.status})`)
+      const data: CompletePayload = await r.json()
+      setThreadId(data.thread_id)
+      setResult(data)
+      setEvents(
+        (data.execution_trace || []).length > 0
+          ? [
+              {
+                node: 'write_brief',
+                elapsed_ms: data.total_ms || 0,
+                trace: data.execution_trace || [],
+                errors: data.errors || [],
+              },
+            ]
+          : [],
+      )
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err))
+    }
+  }
+
+  const deleteRecentRun = async (e: React.MouseEvent, tid: string) => {
+    e.stopPropagation()
+    try {
+      const r = await fetch(`/api/runs/${tid}`, { method: 'DELETE' })
+      if (!r.ok) return
+      setRecentRuns((prev) => prev.filter((item) => item.thread_id !== tid))
+      if (threadId === tid) {
+        resetSession()
+      }
+    } catch {
+      // ignore transient errors
+    }
+  }
+
   const resetSession = () => {
+    abortRef.current?.abort()
+    setIsRunning(false)
     setEvents([])
     setResult(null)
     setInterrupt(null)
@@ -439,6 +496,47 @@ export function App() {
             </div>
           </form>
 
+          {/* Recent Runs Strip */}
+          {recentRuns.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-2.5">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#8E887E]">
+                <History className="h-3.5 w-3.5 text-[#E2C275]" />
+                Recent Runs
+              </span>
+              {recentRuns.slice(0, 6).map((run) => (
+                <div
+                  key={run.thread_id}
+                  className={`group inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] transition-colors ${
+                    threadId === run.thread_id
+                      ? 'border-[#E2C275]/50 bg-[#E2C275]/15 text-[#F3DFA2]'
+                      : 'border-white/10 bg-white/[0.04] text-[#C8C1B4] hover:border-[#E2C275]/40 hover:text-[#FAF6EE]'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => loadRecentRun(run.thread_id)}
+                    className="inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <span className="font-medium">
+                      {run.role} — {run.location}
+                    </span>
+                    <span className="font-mono text-[10px] text-[#8E887E]">
+                      ({run.postings_count})
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    title="Delete run"
+                    onClick={(e) => deleteRecentRun(e, run.thread_id)}
+                    className="ml-0.5 rounded p-0.5 text-[#8E887E] opacity-0 transition-opacity hover:bg-white/10 hover:text-rose-300 group-hover:opacity-100 cursor-pointer"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
           {/* Live LangGraph Execution Trace + Spotlight Overlay */}
           {(events.length > 0 || isRunning || interrupt) && (
             <PipelineTrace
@@ -465,6 +563,8 @@ export function App() {
               onPlanTitlesChange={setPlanTitles}
               planLocation={planLocation}
               onPlanLocationChange={setPlanLocation}
+              planSeniority={planSeniority}
+              onPlanSeniorityChange={setPlanSeniority}
               onResumePlan={() =>
                 resumeRun({
                   title_variants: planTitles
@@ -472,6 +572,7 @@ export function App() {
                     .map((t) => t.trim())
                     .filter(Boolean),
                   location: planLocation.trim(),
+                  seniority: planSeniority.trim() || null,
                   date_days: Number(planDays) || 30,
                 })
               }

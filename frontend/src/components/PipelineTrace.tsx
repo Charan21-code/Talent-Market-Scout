@@ -101,6 +101,8 @@ interface Props {
   onPlanTitlesChange?: (val: string) => void
   planLocation?: string
   onPlanLocationChange?: (val: string) => void
+  planSeniority?: string
+  onPlanSeniorityChange?: (val: string) => void
   onResumePlan?: () => void
   hasResult?: boolean
 }
@@ -120,6 +122,8 @@ export function PipelineTrace({
   onPlanTitlesChange,
   planLocation = '',
   onPlanLocationChange,
+  planSeniority = '',
+  onPlanSeniorityChange,
   onResumePlan,
   hasResult = false,
 }: Props) {
@@ -563,7 +567,7 @@ export function PipelineTrace({
                         Adjust title variants or location before fetching live postings.
                       </p>
                     </div>
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
                       <div className="sm:col-span-2">
                         <label className="block text-xs font-medium text-[#FAF6EE]">
                           Title Variants (comma-separated)
@@ -581,6 +585,20 @@ export function PipelineTrace({
                           onChange={(e) => onPlanLocationChange?.(e.target.value)}
                           className="mt-1.5 w-full rounded-xl border border-[#D48C70]/35 bg-[#09090B] px-3 py-2 text-xs text-[#FAF6EE] focus:border-[#E2C275] focus:outline-none"
                         />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-[#FAF6EE]">Role Level</label>
+                        <select
+                          value={planSeniority}
+                          onChange={(e) => onPlanSeniorityChange?.(e.target.value)}
+                          className="mt-1.5 w-full rounded-xl border border-[#D48C70]/35 bg-[#09090B] px-3 py-2 text-xs text-[#FAF6EE] focus:border-[#E2C275] focus:outline-none"
+                        >
+                          <option value="">Any</option>
+                          <option value="Entry">Entry / Junior</option>
+                          <option value="Mid">Mid-level</option>
+                          <option value="Senior">Senior</option>
+                          <option value="Lead/Staff">Lead / Staff</option>
+                        </select>
                       </div>
                     </div>
                     <button

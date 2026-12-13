@@ -122,7 +122,7 @@ def get_llm(
         key = api_key or os.getenv("GROQ_API_KEY")
         if not key:
             raise ValueError("GROQ_API_KEY is required when LLM_PROVIDER=groq.")
-        return ChatGroq(model=chosen_model, api_key=key, temperature=temperature, max_retries=1)
+        return ChatGroq(model=chosen_model, api_key=key, temperature=temperature, max_retries=1, max_tokens=3000)
 
     if chosen_provider == "ollama":
         from langchain_ollama import ChatOllama

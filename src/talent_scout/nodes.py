@@ -295,10 +295,16 @@ def review_plan(state: ScoutState) -> dict[str, Any]:
         return {"execution_trace": ["Search plan auto-approved (skip_plan_review=True)"]}
 
     plan = dict(state.get("search_plan") or {})
-    edited = interrupt({"type": "plan_review", "search_plan": plan})
+    edited = interrupt(
+        {
+            "type": "plan_review",
+            "search_plan": plan,
+            "seniority": state.get("seniority") or "",
+        }
+    )
 
     if isinstance(edited, dict):
-        plan.update({k: v for k, v in edited.items() if v is not None})
+        plan.update({k: v for k, v in edited.items() if v is not None and k != "seniority"})
 
     result: dict[str, Any] = {
         "search_plan": plan,
@@ -306,6 +312,8 @@ def review_plan(state: ScoutState) -> dict[str, Any]:
     }
     if isinstance(edited, dict) and edited.get("location"):
         result["location"] = str(edited["location"]).strip()
+    if isinstance(edited, dict) and "seniority" in edited:
+        result["seniority"] = str(edited["seniority"] or "").strip() or None
     return result
 
 
@@ -575,34 +583,48 @@ def write_brief(state: ScoutState, config: RunnableConfig) -> dict[str, Any]:
         }
 
     llm = _resolve_llm(config)
-    # Omit bulky lookup table and trim evidence IDs so write_brief stays under 8k TPM
+    # Omit bulky lookup table and alias long posting IDs (e.g. 420-char JSearch IDs) to short E1..En refs
+    ref_to_id: dict[str, str] = {}
+    id_to_ref: dict[str, str] = {}
+
+    def _shorten_ids(ids: list[str], limit: int = 2) -> list[str]:
+        out: list[str] = []
+        for raw_id in (ids or [])[:limit]:
+            sid = str(raw_id)
+            if sid not in id_to_ref:
+                ref = f"E{len(ref_to_id) + 1}"
+                id_to_ref[sid] = ref
+                ref_to_id[ref] = sid
+            out.append(id_to_ref[sid])
+        return out
+
     analytics_for_llm = {k: v for k, v in analytics.items() if k != "posting_lookup"}
     if "top_skills" in analytics_for_llm:
         analytics_for_llm["top_skills"] = [
-            {**s, "evidence_ids": (s.get("evidence_ids") or [])[:3]}
-            for s in analytics_for_llm["top_skills"][:8]
+            {**s, "evidence_ids": _shorten_ids(s.get("evidence_ids") or [])}
+            for s in analytics_for_llm["top_skills"][:6]
         ]
     for key in ("top_employers", "top_titles"):
         if key in analytics_for_llm:
             analytics_for_llm[key] = [
-                {**item, "evidence_ids": (item.get("evidence_ids") or [])[:3]}
+                {**item, "evidence_ids": _shorten_ids(item.get("evidence_ids") or [])}
                 for item in analytics_for_llm[key][:5]
             ]
     for key in ("seniority_evidence_ids", "work_mode_evidence_ids"):
         if isinstance(analytics_for_llm.get(key), dict):
             analytics_for_llm[key] = {
-                k: v[:3] for k, v in analytics_for_llm[key].items()
+                k: _shorten_ids(v) for k, v in analytics_for_llm[key].items()
             }
     if isinstance(analytics_for_llm.get("compensation"), dict):
         comp = dict(analytics_for_llm["compensation"])
-        comp["evidence_ids"] = (comp.get("evidence_ids") or [])[:3]
+        comp["evidence_ids"] = _shorten_ids(comp.get("evidence_ids") or [])
         analytics_for_llm["compensation"] = comp
 
     currency = (state.get("currency") or "USD").upper()
     inr_rule = (
-        "\n6. IMPORTANT: Currency is INR. Express ALL salary figures in Lakhs and Indian numbering system ONLY "
-        "(e.g., '₹14.75 Lakhs (₹14,75,000)' or '₹11.90 – 15.80 Lakhs / year'), using the pre-formatted INR fields "
-        "in `compensation`. NEVER use millions (M) or Western comma grouping."
+        "\n6. IMPORTANT: Currency is INR. Express ALL salary figures in Lakhs ONLY "
+        "(e.g., '₹14.75 Lakhs' or '₹11.90 – 15.80 Lakhs / year'), using the pre-formatted INR fields "
+        "in `compensation`. NEVER duplicate amounts in both Lakhs and raw numbers, and NEVER use millions (M)."
         if currency == "INR"
         else ""
     )
@@ -635,6 +657,9 @@ def write_brief(state: ScoutState, config: RunnableConfig) -> dict[str, Any]:
     ]
 
     brief = invoke_structured_with_retry(llm, MarketBrief, prompt)
+    # Restore real posting IDs from short E1..En aliases
+    for ins in brief.insights:
+        ins.evidence_ids = [ref_to_id.get(eid, eid) for eid in ins.evidence_ids]
     md = _render_markdown(
         brief,
         role=state.get("role", "Unknown Role"),
