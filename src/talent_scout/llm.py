@@ -1,6 +1,9 @@
 """Model-agnostic LLM factory supporting Cloud and Local providers."""
 
 import os
+import re
+import threading
+import time
 from typing import Any, Optional, Type, TypeVar
 
 from dotenv import load_dotenv
@@ -8,6 +11,36 @@ from langchain_core.language_models.chat_models import BaseChatModel
 from pydantic import BaseModel
 
 load_dotenv()
+
+class _RateLimiter:
+    """Thread-safe concurrency cap + minimum spacing between LLM API calls."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._last_call = 0.0
+        self._sem_limit = max(1, int(os.getenv("LLM_MAX_CONCURRENCY", "2")))
+        self._sem = threading.Semaphore(self._sem_limit)
+
+    def acquire(self) -> threading.Semaphore:
+        min_interval = max(0.0, float(os.getenv("LLM_MIN_INTERVAL_SEC", "0.4")))
+        self._sem.acquire()
+        with self._lock:
+            now = time.monotonic()
+            wait = min_interval - (now - self._last_call)
+            if wait > 0:
+                time.sleep(wait)
+            self._last_call = time.monotonic()
+        return self._sem
+
+
+_RATE_LIMITER = _RateLimiter()
+
+
+def acquire_rate_limit(llm: Any) -> Optional[threading.Semaphore]:
+    """Acquire rate-limit slot for real LangChain BaseChatModel instances (no-op for test fakes)."""
+    if isinstance(llm, BaseChatModel):
+        return _RATE_LIMITER.acquire()
+    return None
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -19,6 +52,15 @@ SUPPORTED_PROVIDERS: tuple[str, ...] = (
     "ollama",
     "openai_compatible",
 )
+
+DEFAULT_MODELS: dict[str, str] = {
+    "gemini": "gemini-3.5-flash-lite",
+    "openai": "gpt-4o-mini",
+    "anthropic": "claude-3-5-sonnet-latest",
+    "groq": "openai/gpt-oss-120b",
+    "ollama": "llama3.2",
+    "openai_compatible": "local-model",
+}
 
 
 def get_llm(
@@ -40,7 +82,7 @@ def get_llm(
         supported = ", ".join(SUPPORTED_PROVIDERS)
         raise ValueError(f"Unsupported LLM_PROVIDER '{chosen_provider}'. Choose from: {supported}")
 
-    chosen_model = (model or os.getenv("LLM_MODEL", "")).strip()
+    chosen_model = (model or os.getenv("LLM_MODEL", "")).strip() or DEFAULT_MODELS.get(chosen_provider, "")
     if not chosen_model:
         raise ValueError("LLM_MODEL must be set in .env (or passed explicitly).")
 
@@ -54,6 +96,7 @@ def get_llm(
             model=chosen_model,
             google_api_key=key,
             temperature=temperature,
+            max_retries=1,
         )
 
     if chosen_provider == "openai":
@@ -78,7 +121,7 @@ def get_llm(
         key = api_key or os.getenv("GROQ_API_KEY")
         if not key:
             raise ValueError("GROQ_API_KEY is required when LLM_PROVIDER=groq.")
-        return ChatGroq(model=chosen_model, api_key=key, temperature=temperature)
+        return ChatGroq(model=chosen_model, api_key=key, temperature=temperature, max_retries=1)
 
     if chosen_provider == "ollama":
         from langchain_ollama import ChatOllama
@@ -103,12 +146,13 @@ def invoke_structured_with_retry(
     llm: BaseChatModel,
     schema: Type[T],
     messages: list[Any],
-    max_attempts: int = 2,
+    max_attempts: int = 3,
 ) -> T:
-    """Invoke an LLM with structured output and retry on transient/malformed output errors."""
+    """Invoke an LLM with structured output and retry with backoff on rate limits/malformed output."""
     structured = llm.with_structured_output(schema)
     last_err: Optional[Exception] = None
-    for _ in range(max_attempts):
+    for attempt in range(max_attempts):
+        sem = acquire_rate_limit(llm)
         try:
             result = structured.invoke(messages)
             if isinstance(result, schema):
@@ -116,4 +160,21 @@ def invoke_structured_with_retry(
             return schema.model_validate(result)
         except Exception as exc:  # noqa: BLE001
             last_err = exc
+            msg = str(exc).lower()
+            # Fail fast on auth or missing-model errors
+            if any(code in msg for code in ("401", "403", "404", "not_found", "authentication")):
+                break
+            if attempt < max_attempts - 1:
+                is_rate_limit = any(
+                    tok in msg for tok in ("429", "rate_limit", "resource_exhausted", "quota", "timeout")
+                )
+                if is_rate_limit:
+                    match = re.search(r"try again in (\d+(?:\.\d+)?)s", msg)
+                    delay = min(float(match.group(1)) + 0.5, 30.0) if match else 3.0 * (attempt + 1)
+                else:
+                    delay = 0.75 * (attempt + 1)
+                time.sleep(delay)
+        finally:
+            if sem is not None:
+                sem.release()
     raise RuntimeError(f"Structured output failed for {schema.__name__} after {max_attempts} attempts: {last_err}")

@@ -21,7 +21,7 @@ from talent_scout.tools import COUNTRY_DEFAULT_CURRENCY, dedupe_postings, search
 
 MIN_ENOUGH_POSTINGS = 15
 MAX_RETRIES = 2
-BATCH_SIZE = 40
+BATCH_SIZE = 13
 
 
 def _resolve_llm(config: RunnableConfig) -> Any:
@@ -96,7 +96,7 @@ def intake_and_load_prefs(
         "seniority": check.seniority or state.get("seniority"),
         "remote_preference": check.remote_preference or state.get("remote_preference"),
         "currency": currency,
-        "target_count": state.get("target_count") or saved_prefs.get("target_count", 50),
+        "target_count": state.get("target_count") or saved_prefs.get("target_count", 25),
         "request_clear": check.is_clear,
         "clarifying_questions": check.questions[:3],
         "clarification_answers": state.get("clarification_answers") or {},
@@ -170,10 +170,10 @@ def plan_search(state: ScoutState, config: RunnableConfig) -> dict[str, Any]:
     prompt = [
         SystemMessage(
             content=(
-                "Create a job search plan for the Adzuna Jobs API. "
+                "Create a job search plan for the Jobs Search API (Adzuna / JSearch / Remotive). "
                 "Provide 2-4 realistic title variants, the target city/region, "
                 "the 2-letter Adzuna country_code (e.g. 'us', 'in', 'gb', 'ca', 'au'), "
-                "date_days (default 30), and target_count (default 50)."
+                "date_days (default 30), and target_count (default 25)."
             )
         ),
         HumanMessage(
@@ -182,7 +182,7 @@ def plan_search(state: ScoutState, config: RunnableConfig) -> dict[str, Any]:
                 f"Location: {state.get('location')}\n"
                 f"Seniority: {state.get('seniority') or 'Any'}\n"
                 f"Remote preference: {state.get('remote_preference') or 'Any'}\n"
-                f"Target count: {state.get('target_count', 50)}"
+                f"Target count: {state.get('target_count', 25)}"
             )
         ),
     ]
@@ -220,53 +220,27 @@ def review_plan(state: ScoutState) -> dict[str, Any]:
 
 
 def fetch_postings(state: ScoutState, config: RunnableConfig) -> dict[str, Any]:
-    """Step 3b: Use tool calling (@tool search_jobs) to fetch and deduplicate postings."""
+    """Step 3b: Execute @tool search_jobs from the search plan and deduplicate postings."""
     plan = state.get("search_plan") or {}
     title_variants = plan.get("title_variants") or [state.get("role", "")]
     location = plan.get("location") or state.get("location", "")
     country_code = plan.get("country_code", "us")
     date_days = int(plan.get("date_days", 30))
 
-    llm = _resolve_llm(config)
-    llm_with_tools = llm.bind_tools([search_jobs])
-
-    messages = [
-        SystemMessage(
-            content=(
-                "You have access to the `search_jobs` tool. Call `search_jobs` to gather real postings "
-                "for the planned title variants and location. Make 1 to 3 targeted tool calls."
-            )
-        ),
-        HumanMessage(
-            content=(
-                f"Execute this search plan:\n"
-                f"- Title variants: {title_variants[:3]}\n"
-                f"- Location: {location}\n"
-                f"- Country code: {country_code}\n"
-                f"- Max days old: {date_days}\n"
-                f"- Results per page: 50"
-            )
-        ),
+    # Execute @tool search_jobs directly from the structured SearchPlan (avoids a redundant LLM roundtrip)
+    tool_calls: list[dict[str, Any]] = [
+        {
+            "name": "search_jobs",
+            "args": {
+                "query": title_variants[0],
+                "location": location,
+                "country_code": country_code,
+                "max_days_old": date_days,
+                "page": 1,
+                "results_per_page": 25,
+            },
+        }
     ]
-
-    ai_msg = llm_with_tools.invoke(messages)
-    tool_calls = getattr(ai_msg, "tool_calls", None) or []
-
-    # Fallback if the model didn't emit tool calls
-    if not tool_calls:
-        tool_calls = [
-            {
-                "name": "search_jobs",
-                "args": {
-                    "query": title_variants[0],
-                    "location": location,
-                    "country_code": country_code,
-                    "max_days_old": date_days,
-                    "page": 1,
-                    "results_per_page": 50,
-                },
-            }
-        ]
 
     gathered: list[dict[str, Any]] = list(state.get("postings") or [])
     new_errors: list[str] = []
@@ -367,7 +341,7 @@ def extract_batch(batch_state: dict[str, Any], config: RunnableConfig) -> dict[s
         {
             "posting_id": str(p.get("id", "")),
             "title": p.get("title", ""),
-            "description": (p.get("description") or "")[:900],
+            "description": (p.get("description") or "")[:280],
         }
         for p in chunk
     ]
@@ -483,8 +457,13 @@ def write_brief(state: ScoutState, config: RunnableConfig) -> dict[str, Any]:
     """Step 5: Generate the final structured MarketBrief (JSON + Markdown)."""
     llm = _resolve_llm(config)
     analytics = state.get("analytics_summary") or {}
-    # Omit bulky lookup table from LLM prompt to keep context lean
+    # Omit bulky lookup table and trim skill list for lean token usage
     analytics_for_llm = {k: v for k, v in analytics.items() if k != "posting_lookup"}
+    if "top_skills" in analytics_for_llm:
+        analytics_for_llm["top_skills"] = [
+            {**s, "evidence_ids": (s.get("evidence_ids") or [])[:5]}
+            for s in analytics_for_llm["top_skills"][:10]
+        ]
 
     prompt = [
         SystemMessage(
@@ -507,7 +486,7 @@ def write_brief(state: ScoutState, config: RunnableConfig) -> dict[str, Any]:
                 f"Answers given: {state.get('clarification_answers', {})}\n"
                 f"Retries used: {state.get('retry_count', 0)}\n"
                 f"API/Batch errors: {state.get('errors', [])}\n"
-                f"Deterministic analytics:\n{json.dumps(analytics_for_llm, indent=2)}"
+                f"Deterministic analytics:\n{json.dumps(analytics_for_llm, separators=(',', ':'))}"
             )
         ),
     ]

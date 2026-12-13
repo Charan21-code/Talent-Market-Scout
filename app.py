@@ -16,7 +16,7 @@ if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
 from talent_scout.graph import build_graph  # noqa: E402
-from talent_scout.llm import SUPPORTED_PROVIDERS  # noqa: E402
+from talent_scout.llm import DEFAULT_MODELS, SUPPORTED_PROVIDERS  # noqa: E402
 
 st.set_page_config(
     page_title="Talent Market Scout Agent | Joveo",
@@ -59,6 +59,15 @@ with st.sidebar:
         index=default_idx,
         help="Defaults to LLM_PROVIDER in .env.",
     )
+    env_model = os.getenv("LLM_MODEL", "").strip()
+    default_model = (
+        env_model if (provider == env_provider and env_model) else DEFAULT_MODELS.get(provider, "")
+    )
+    model_override = st.text_input(
+        "LLM Model",
+        value=default_model,
+        help="Model name for the selected provider (defaults to .env or provider default).",
+    )
     api_key_override = st.text_input(
         "API Key (optional if set in .env)",
         type="password",
@@ -98,6 +107,8 @@ def _build_run_config() -> dict:
     cfg: dict = {"thread_id": st.session_state.thread_id}
     if provider:
         cfg["llm_provider"] = provider
+    if model_override.strip():
+        cfg["llm_model"] = model_override.strip()
     if api_key_override.strip():
         cfg["llm_api_key"] = api_key_override.strip()
     if base_url_override.strip():
@@ -173,10 +184,13 @@ if result and result.get("__interrupt__"):
                 submitted = st.form_submit_button("Resume Agent", type="primary")
             if submitted:
                 with st.spinner("Resuming graph with your answers..."):
-                    st.session_state.graph_result = graph.invoke(
-                        Command(resume=answers), config=_build_run_config()
-                    )
-                st.rerun()
+                    try:
+                        st.session_state.graph_result = graph.invoke(
+                            Command(resume=answers), config=_build_run_config()
+                        )
+                        st.rerun()
+                    except Exception as exc:  # noqa: BLE001
+                        st.error(f"Agent execution failed: {exc}")
 
         elif ptype == "plan_review":
             st.info(
@@ -204,10 +218,13 @@ if result and result.get("__interrupt__"):
                     "date_days": int(days_val),
                 }
                 with st.spinner("Fetching postings & analysing market..."):
-                    st.session_state.graph_result = graph.invoke(
-                        Command(resume=edited_plan), config=_build_run_config()
-                    )
-                st.rerun()
+                    try:
+                        st.session_state.graph_result = graph.invoke(
+                            Command(resume=edited_plan), config=_build_run_config()
+                        )
+                        st.rerun()
+                    except Exception as exc:  # noqa: BLE001
+                        st.error(f"Agent execution failed: {exc}")
 
 # --- Render Final Output ---
 elif result and result.get("brief_json"):
