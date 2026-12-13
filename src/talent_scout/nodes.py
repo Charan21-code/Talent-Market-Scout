@@ -12,8 +12,13 @@ from langgraph.types import Send, interrupt
 from talent_scout.analytics import compute_analytics, extract_posting_deterministic
 from talent_scout.llm import get_llm, invoke_structured_with_retry
 from talent_scout.schemas import (
+    CampaignStrategy,
     ClarificationCheck,
+    EvidenceInsight,
+    HiringOutlook,
     MarketBrief,
+    Recommendations,
+    RunNotes,
     SearchPlan,
 )
 from talent_scout.state import ScoutState
@@ -391,7 +396,7 @@ def broaden_search(state: ScoutState) -> dict[str, Any]:
         if simplified_role.lower().startswith(prefix.lower()):
             simplified_role = simplified_role[len(prefix):]
     variants = list(plan.get("title_variants") or [])
-    if simplified_role and simplified_role != variants[0] if variants else True:
+    if simplified_role and (not variants or simplified_role != variants[0]):
         if simplified_role in variants:
             variants.remove(simplified_role)
         variants.insert(0, simplified_role)

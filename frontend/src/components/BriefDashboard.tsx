@@ -9,7 +9,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import { BookOpen, CheckCircle2, Download, ExternalLink, FileJson, Info, Sparkles } from 'lucide-react'
+import { BookOpen, Check, CheckCircle2, Copy, Download, ExternalLink, FileJson, Info, Search, Sparkles } from 'lucide-react'
 import type { CompletePayload } from '../types'
 
 const CONFIDENCE_COLOR: Record<string, string> = {
@@ -30,7 +30,18 @@ function downloadFile(filename: string, content: string, mime: string) {
 
 export function BriefDashboard({ data }: { data: CompletePayload }) {
   const [tab, setTab] = useState<'overview' | 'evidence' | 'methodology' | 'raw'>('overview')
+  const [copiedMd, setCopiedMd] = useState(false)
+  const [copiedJson, setCopiedJson] = useState(false)
+  const [evidenceFilter, setEvidenceFilter] = useState<'All' | 'High' | 'Medium' | 'Low'>('All')
+  const [evidenceSearch, setEvidenceSearch] = useState('')
   const { brief_json: brief, analytics_summary: stats, brief_markdown: md } = data
+
+  const copyText = (text: string, setter: (v: boolean) => void) => {
+    navigator.clipboard.writeText(text).then(() => {
+      setter(true)
+      window.setTimeout(() => setter(false), 1800)
+    }).catch(() => {})
+  }
   const comp = stats.compensation
   const lookup = stats.posting_lookup || {}
 
@@ -81,8 +92,17 @@ export function BriefDashboard({ data }: { data: CompletePayload }) {
           </div>
           <p className="mt-1.5 text-sm text-[#A8A196]">{brief.hiring_outlook.reason}</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button
+            type="button"
+            onClick={() => copyText(md, setCopiedMd)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-[#FAF6EE] transition-colors hover:border-[#E2C275]/40 hover:bg-white/10 cursor-pointer"
+          >
+            {copiedMd ? <Check className="h-3.5 w-3.5 text-[#8FB996]" /> : <Copy className="h-3.5 w-3.5 text-[#A8A196]" />}
+            {copiedMd ? 'Copied' : 'Copy MD'}
+          </button>
+          <button
+            type="button"
             onClick={() => downloadFile('market_brief.md', md, 'text/markdown')}
             className="inline-flex items-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-[#FAF6EE] transition-colors hover:border-[#E2C275]/40 hover:bg-white/10 cursor-pointer"
           >
@@ -90,6 +110,7 @@ export function BriefDashboard({ data }: { data: CompletePayload }) {
             Markdown
           </button>
           <button
+            type="button"
             onClick={() => downloadFile('market_brief.json', JSON.stringify(brief, null, 2), 'application/json')}
             className="inline-flex items-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-[#FAF6EE] transition-colors hover:border-[#E2C275]/40 hover:bg-white/10 cursor-pointer"
           >
@@ -264,14 +285,25 @@ export function BriefDashboard({ data }: { data: CompletePayload }) {
                   <h4 className="text-xs font-semibold uppercase tracking-wider text-[#8E887E]">
                     Seniority Mix
                   </h4>
-                  <div className="mt-3 space-y-2">
+                  <div className="mt-3 space-y-2.5">
                     {seniorityData.length > 0 ? (
-                      seniorityData.map((s) => (
-                        <div key={s.name} className="flex items-center justify-between text-xs">
-                          <span className="text-[#D6CFC2]">{s.name}</span>
-                          <span className="font-mono font-semibold text-[#FAF6EE]">{s.value}</span>
-                        </div>
-                      ))
+                      (() => {
+                        const maxVal = Math.max(...seniorityData.map((d) => d.value), 1)
+                        return seniorityData.map((s) => (
+                          <div key={s.name} className="space-y-1">
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="text-[#D6CFC2]">{s.name}</span>
+                              <span className="font-mono font-semibold text-[#FAF6EE]">{s.value}</span>
+                            </div>
+                            <div className="h-1.5 w-full rounded-full bg-white/10">
+                              <div
+                                className="h-1.5 rounded-full bg-[#E2C275]/80"
+                                style={{ width: `${Math.round((s.value / maxVal) * 100)}%` }}
+                              />
+                            </div>
+                          </div>
+                        ))
+                      })()
                     ) : (
                       <span className="text-xs text-[#6F6A61]">Not specified</span>
                     )}
@@ -282,14 +314,25 @@ export function BriefDashboard({ data }: { data: CompletePayload }) {
                   <h4 className="text-xs font-semibold uppercase tracking-wider text-[#8E887E]">
                     Work Mode
                   </h4>
-                  <div className="mt-3 space-y-2">
+                  <div className="mt-3 space-y-2.5">
                     {workModeData.length > 0 ? (
-                      workModeData.map((w) => (
-                        <div key={w.name} className="flex items-center justify-between text-xs">
-                          <span className="text-[#D6CFC2]">{w.name}</span>
-                          <span className="font-mono font-semibold text-[#FAF6EE]">{w.value}</span>
-                        </div>
-                      ))
+                      (() => {
+                        const maxVal = Math.max(...workModeData.map((d) => d.value), 1)
+                        return workModeData.map((w) => (
+                          <div key={w.name} className="space-y-1">
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="text-[#D6CFC2]">{w.name}</span>
+                              <span className="font-mono font-semibold text-[#FAF6EE]">{w.value}</span>
+                            </div>
+                            <div className="h-1.5 w-full rounded-full bg-white/10">
+                              <div
+                                className="h-1.5 rounded-full bg-[#8FB996]/80"
+                                style={{ width: `${Math.round((w.value / maxVal) * 100)}%` }}
+                              />
+                            </div>
+                          </div>
+                        ))
+                      })()
                     ) : (
                       <span className="text-xs text-[#6F6A61]">Not specified</span>
                     )}
@@ -365,7 +408,49 @@ export function BriefDashboard({ data }: { data: CompletePayload }) {
 
       {tab === 'evidence' && (
         <div className="space-y-3">
-          {brief.insights.map((ins, i) => (
+          <div className="glass-card flex flex-wrap items-center justify-between gap-3 rounded-2xl p-3.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(['All', 'High', 'Medium', 'Low'] as const).map((lvl) => (
+                <button
+                  key={lvl}
+                  type="button"
+                  onClick={() => setEvidenceFilter(lvl)}
+                  className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                    evidenceFilter === lvl
+                      ? 'border-[#E2C275]/50 bg-[#E2C275]/15 text-[#F3DFA2]'
+                      : 'border-white/10 bg-white/[0.03] text-[#A8A196] hover:text-[#FAF6EE]'
+                  }`}
+                >
+                  {lvl}
+                </button>
+              ))}
+            </div>
+            <div className="relative min-w-[220px] flex-1 sm:max-w-xs">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#6F6A61]" />
+              <input
+                value={evidenceSearch}
+                onChange={(e) => setEvidenceSearch(e.target.value)}
+                placeholder="Filter insights or companies..."
+                className="w-full rounded-lg border border-white/10 bg-[#09090B] pl-8 pr-3 py-1.5 text-xs text-[#FAF6EE] placeholder-[#6F6A61] focus:border-[#E2C275] focus:outline-none"
+              />
+            </div>
+          </div>
+
+          {brief.insights
+            .filter((ins) => evidenceFilter === 'All' || ins.confidence === evidenceFilter)
+            .filter((ins) => {
+              const q = evidenceSearch.trim().toLowerCase()
+              if (!q) return true
+              if (ins.finding.toLowerCase().includes(q)) return true
+              return ins.evidence_ids.some((pid) => {
+                const meta = lookup[String(pid)] || {}
+                return (
+                  (meta.title || '').toLowerCase().includes(q) ||
+                  (meta.company || '').toLowerCase().includes(q)
+                )
+              })
+            })
+            .map((ins, i) => (
             <div key={i} className="glass-card rounded-2xl p-4">
               <div className="flex flex-wrap items-center gap-2">
                 <span
@@ -460,9 +545,21 @@ export function BriefDashboard({ data }: { data: CompletePayload }) {
       )}
 
       {tab === 'raw' && (
-        <pre className="max-h-[32rem] overflow-auto rounded-2xl border border-white/10 bg-[#09090B] p-4 font-mono text-xs text-[#F3DFA2]">
-          {JSON.stringify(brief, null, 2)}
-        </pre>
+        <div className="space-y-2">
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => copyText(JSON.stringify(brief, null, 2), setCopiedJson)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-[#FAF6EE] transition-colors hover:border-[#E2C275]/40 cursor-pointer"
+            >
+              {copiedJson ? <Check className="h-3.5 w-3.5 text-[#8FB996]" /> : <Copy className="h-3.5 w-3.5 text-[#A8A196]" />}
+              {copiedJson ? 'Copied JSON' : 'Copy JSON'}
+            </button>
+          </div>
+          <pre className="max-h-[32rem] overflow-auto rounded-2xl border border-white/10 bg-[#09090B] p-4 font-mono text-xs text-[#F3DFA2]">
+            {JSON.stringify(brief, null, 2)}
+          </pre>
+        </div>
       )}
     </div>
   )

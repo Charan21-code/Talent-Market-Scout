@@ -41,6 +41,8 @@ const PIPELINE_NODES: NodeMeta[] = [
   { id: 'write_brief', label: 'Write Brief', subtitle: 'Joveo Strategy', icon: FileText, row: 1, col: 1 },
 ]
 
+const NODE_BY_ID = new Map<string, NodeMeta>(PIPELINE_NODES.map((n) => [n.id, n]))
+
 const EDGES: [string, string][] = [
   ['intake_and_load_prefs', 'clarify_user'],
   ['clarify_user', 'plan_search'],
@@ -150,6 +152,17 @@ export function PipelineTrace({
     }
   }, [allTraces.length, isFocused])
 
+  useEffect(() => {
+    if (!isFocused || isPaused) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onToggleFocus(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [isFocused, isPaused, onToggleFocus])
+
+  const progressPct = Math.min(100, Math.round((completedMap.size / PIPELINE_NODES.length) * 100))
+
   const compactBar = (
     <section className="glass-card rounded-2xl p-4 transition-all duration-300">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -180,7 +193,7 @@ export function PipelineTrace({
             ) : isRunning ? (
               <span className="inline-flex items-center gap-1.5 text-[#F3DFA2]">
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                Focusing: {PIPELINE_NODES.find((n) => n.id === activeNodeId)?.label || 'Executing...'}
+                Focusing: {NODE_BY_ID.get(activeNodeId || '')?.label || 'Executing...'}
               </span>
             ) : totalMs ? (
               <span className="text-[#8FB996]">Completed in {(totalMs / 1000).toFixed(2)}s</span>
@@ -255,7 +268,7 @@ export function PipelineTrace({
     y: n.row === 0 ? 78 : 252,
   })
 
-  const activeNodeMeta = PIPELINE_NODES.find((n) => n.id === activeNodeId)
+  const activeNodeMeta = activeNodeId ? NODE_BY_ID.get(activeNodeId) : undefined
 
   return (
     <>
@@ -335,6 +348,16 @@ export function PipelineTrace({
             </div>
           </div>
 
+          {/* Progress Bar */}
+          <div className="h-0.5 w-full bg-white/5">
+            <div
+              className={`h-full transition-all duration-500 ${
+                isPaused ? 'bg-[#D48C70]' : 'bg-gradient-to-r from-[#E2C275] to-[#8FB996]'
+              }`}
+              style={{ width: `${hasResult && !isRunning ? 100 : progressPct}%` }}
+            />
+          </div>
+
           {/* Scrollable Body */}
           <div className="flex-1 overflow-y-auto p-6 space-y-5">
             {/* Dynamic Node Graph Canvas */}
@@ -372,8 +395,8 @@ export function PipelineTrace({
                   </defs>
 
                   {EDGES.map(([fromId, toId]) => {
-                    const fromNode = PIPELINE_NODES.find((n) => n.id === fromId)!
-                    const toNode = PIPELINE_NODES.find((n) => n.id === toId)!
+                    const fromNode = NODE_BY_ID.get(fromId)!
+                    const toNode = NODE_BY_ID.get(toId)!
                     const p1 = getNodeCenter(fromNode)
                     const p2 = getNodeCenter(toNode)
                     const fromDone = completedMap.has(fromId)

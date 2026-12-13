@@ -1,5 +1,6 @@
 """Provider-independent Jobs API LangChain tool (JSearch, Adzuna, Remotive) and normalization helpers."""
 
+from concurrent.futures import ThreadPoolExecutor
 import os
 import re
 import time
@@ -193,27 +194,27 @@ def fetch_jsearch_postings(
     }
 
     last_error = ""
-    for attempt in range(3):
-        try:
-            with httpx.Client(timeout=20.0) as client:
+    with httpx.Client(timeout=20.0) as client:
+        for attempt in range(3):
+            try:
                 resp = client.get(url, headers=headers, params=params)
-            if resp.status_code == 429 or resp.status_code >= 500:
-                last_error = f"JSearch API HTTP {resp.status_code}"
-                time.sleep(1.5 * (attempt + 1))
-                continue
-            resp.raise_for_status()
-            data = resp.json()
-            raw_results = (data.get("data", []) or [])[:results_per_page]
-            normalized = [normalize_jsearch_posting(r, country_code=country) for r in raw_results]
-            return {
-                "ok": True,
-                "error": None,
-                "postings": normalized,
-                "total_available": len(normalized),
-            }
-        except (httpx.TimeoutException, httpx.HTTPError, ValueError) as exc:
-            last_error = f"{type(exc).__name__}: {exc}"
-            time.sleep(1.0 * (attempt + 1))
+                if resp.status_code == 429 or resp.status_code >= 500:
+                    last_error = f"JSearch API HTTP {resp.status_code}"
+                    time.sleep(1.5 * (attempt + 1))
+                    continue
+                resp.raise_for_status()
+                data = resp.json()
+                raw_results = (data.get("data", []) or [])[:results_per_page]
+                normalized = [normalize_jsearch_posting(r, country_code=country) for r in raw_results]
+                return {
+                    "ok": True,
+                    "error": None,
+                    "postings": normalized,
+                    "total_available": len(normalized),
+                }
+            except (httpx.TimeoutException, httpx.HTTPError, ValueError) as exc:
+                last_error = f"{type(exc).__name__}: {exc}"
+                time.sleep(1.0 * (attempt + 1))
 
     return {
         "ok": False,
@@ -257,27 +258,27 @@ def fetch_adzuna_postings(
         params["where"] = loc_clean
 
     last_error = ""
-    for attempt in range(3):
-        try:
-            with httpx.Client(timeout=15.0) as client:
+    with httpx.Client(timeout=15.0) as client:
+        for attempt in range(3):
+            try:
                 resp = client.get(url, params=params)
-            if resp.status_code == 429 or resp.status_code >= 500:
-                last_error = f"Adzuna API HTTP {resp.status_code}"
-                time.sleep(1.5 * (attempt + 1))
-                continue
-            resp.raise_for_status()
-            data = resp.json()
-            raw_results = data.get("results", []) or []
-            normalized = [normalize_posting(r, country_code=country) for r in raw_results]
-            return {
-                "ok": True,
-                "error": None,
-                "postings": normalized,
-                "total_available": int(data.get("count", len(normalized)) or len(normalized)),
-            }
-        except (httpx.TimeoutException, httpx.HTTPError, ValueError) as exc:
-            last_error = f"{type(exc).__name__}: {exc}"
-            time.sleep(1.0 * (attempt + 1))
+                if resp.status_code == 429 or resp.status_code >= 500:
+                    last_error = f"Adzuna API HTTP {resp.status_code}"
+                    time.sleep(1.5 * (attempt + 1))
+                    continue
+                resp.raise_for_status()
+                data = resp.json()
+                raw_results = data.get("results", []) or []
+                normalized = [normalize_posting(r, country_code=country) for r in raw_results]
+                return {
+                    "ok": True,
+                    "error": None,
+                    "postings": normalized,
+                    "total_available": int(data.get("count", len(normalized)) or len(normalized)),
+                }
+            except (httpx.TimeoutException, httpx.HTTPError, ValueError) as exc:
+                last_error = f"{type(exc).__name__}: {exc}"
+                time.sleep(1.0 * (attempt + 1))
 
     return {
         "ok": False,
@@ -356,30 +357,39 @@ def search_jobs(
     if provider == "all":
         combined: list[dict[str, Any]] = []
         errors: list[str] = []
-        if os.getenv("ADZUNA_APP_ID", "").strip() and os.getenv("ADZUNA_APP_KEY", "").strip():
-            adz = fetch_adzuna_postings(
-                query=query,
-                location=location,
-                country_code=country_code,
-                max_days_old=max_days_old,
-                results_per_page=results_per_page,
-                page=page,
-            )
-            combined.extend(adz.get("postings") or [])
-            if not adz.get("ok") and adz.get("error"):
-                errors.append(adz["error"])
-        if os.getenv("JSEARCH_API_KEY", "").strip():
-            js = fetch_jsearch_postings(
-                query=query,
-                location=location,
-                country_code=country_code,
-                max_days_old=max_days_old,
-                results_per_page=results_per_page,
-                page=page,
-            )
-            combined.extend(js.get("postings") or [])
-            if not js.get("ok") and js.get("error"):
-                errors.append(js["error"])
+        tasks = []
+        has_adzuna = bool(os.getenv("ADZUNA_APP_ID", "").strip() and os.getenv("ADZUNA_APP_KEY", "").strip())
+        has_jsearch = bool(os.getenv("JSEARCH_API_KEY", "").strip())
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            if has_adzuna:
+                tasks.append(
+                    pool.submit(
+                        fetch_adzuna_postings,
+                        query=query,
+                        location=location,
+                        country_code=country_code,
+                        max_days_old=max_days_old,
+                        results_per_page=results_per_page,
+                        page=page,
+                    )
+                )
+            if has_jsearch:
+                tasks.append(
+                    pool.submit(
+                        fetch_jsearch_postings,
+                        query=query,
+                        location=location,
+                        country_code=country_code,
+                        max_days_old=max_days_old,
+                        results_per_page=results_per_page,
+                        page=page,
+                    )
+                )
+            for fut in tasks:
+                res = fut.result()
+                combined.extend(res.get("postings") or [])
+                if not res.get("ok") and res.get("error"):
+                    errors.append(res["error"])
         deduped = dedupe_postings(combined)
         return {
             "ok": bool(deduped) or not errors,

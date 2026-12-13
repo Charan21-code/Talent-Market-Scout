@@ -343,3 +343,28 @@ def test_missing_seniority_triggers_clarification(monkeypatch):
     assert paused.get("__interrupt__")
     questions = paused["__interrupt__"][0].value["questions"]
     assert any("role level" in q.lower() for q in questions)
+
+
+def test_zero_postings_generates_empty_market_brief(monkeypatch):
+    monkeypatch.setattr(
+        "talent_scout.nodes.search_jobs",
+        type(
+            "FakeTool",
+            (),
+            {
+                "invoke": staticmethod(
+                    lambda args: {"ok": True, "postings": [], "error": None}
+                )
+            },
+        )(),
+    )
+    graph = build_graph()
+    cfg = {"configurable": {"thread_id": str(uuid.uuid4()), "llm": FakeScoutLLM()}}
+    res = graph.invoke(
+        {"raw_request": "Data Analyst, Bangalore", "skip_plan_review": True},
+        config=cfg,
+    )
+    assert res["analytics_summary"]["total_postings"] == 0
+    assert res["brief_json"]["hiring_outlook"]["rating"] == "Hard to fill"
+    assert res["brief_json"]["run_notes"]["postings_analysed"] == 0
+    assert "0 matching postings" in res["brief_markdown"]

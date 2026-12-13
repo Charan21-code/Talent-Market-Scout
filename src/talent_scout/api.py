@@ -41,25 +41,35 @@ def get_graph():
     return _graph
 
 
+_RUNS_DB_PATH = Path(".scout_cache/runs.db")
+_runs_db_initialized = False
+
+
 def _runs_conn() -> sqlite3.Connection:
-    path = Path(".scout_cache/runs.db")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(path), check_same_thread=False)
-    conn.execute(
-        """
-        CREATE TABLE IF NOT EXISTS runs (
-            thread_id TEXT PRIMARY KEY,
-            role TEXT,
-            location TEXT,
-            currency TEXT,
-            postings_count INTEGER,
-            rating TEXT,
-            created_at TEXT,
-            payload_json TEXT
+    global _runs_db_initialized
+    _RUNS_DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(_RUNS_DB_PATH), timeout=30.0, check_same_thread=False)
+    if not _runs_db_initialized:
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS runs (
+                thread_id TEXT PRIMARY KEY,
+                role TEXT,
+                location TEXT,
+                currency TEXT,
+                postings_count INTEGER,
+                rating TEXT,
+                created_at TEXT,
+                payload_json TEXT
+            )
+            """
         )
-        """
-    )
-    conn.commit()
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_runs_created_at ON runs(created_at DESC)"
+        )
+        conn.commit()
+        _runs_db_initialized = True
     return conn
 
 
@@ -267,6 +277,8 @@ def delete_recent_run(thread_id: str) -> dict[str, bool]:
 
 @app.post("/api/scout/start")
 def start_scout(req: StartScoutRequest) -> StreamingResponse:
+    if not req.raw_request or not req.raw_request.strip():
+        raise HTTPException(status_code=400, detail="raw_request must not be empty")
     thread_id = str(uuid.uuid4())
     cfg = _build_config(
         thread_id,
@@ -287,6 +299,7 @@ def start_scout(req: StartScoutRequest) -> StreamingResponse:
     return StreamingResponse(
         _stream_graph(initial_state, cfg, thread_id),
         media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
 
 
@@ -303,6 +316,7 @@ def resume_scout(req: ResumeScoutRequest) -> StreamingResponse:
     return StreamingResponse(
         _stream_graph(Command(resume=req.resume_value), cfg, req.thread_id),
         media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
 
 

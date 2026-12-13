@@ -164,6 +164,80 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
               </button>
             ))}
           </div>
+
+          {/* Live Intelligence Preview Card */}
+          <div className="mx-auto mt-12 max-w-4xl text-left">
+            <div className="glass-card overflow-hidden rounded-2xl border border-[#E2C275]/20 shadow-[0_24px_80px_-20px_rgba(0,0,0,0.85)]">
+              <div className="flex items-center justify-between border-b border-white/10 bg-white/[0.02] px-5 py-3">
+                <div className="flex items-center gap-2">
+                  <span className="h-2.5 w-2.5 rounded-full bg-[#D48C70]/80" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-[#E2C275]/80" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-[#8FB996]/80" />
+                  <span className="ml-2 font-mono text-[11px] text-[#8E887E]">
+                    sample-brief · Senior Data Analyst — Bangalore
+                  </span>
+                </div>
+                <span className="rounded-full border border-[#E2C275]/35 bg-[#E2C275]/12 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#F3DFA2]">
+                  Competitive · 48 Postings
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 p-5 md:grid-cols-3">
+                <div className="rounded-xl border border-white/8 bg-[#0B0B0E]/80 p-4">
+                  <div className="font-mono text-[10px] uppercase tracking-wider text-[#8E887E]">
+                    Compensation Band (INR)
+                  </div>
+                  <div className="mt-1.5 text-xl font-bold text-[#F3DFA2] tabular-nums">
+                    ₹16.50 Lakhs
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-[#A8A196]">
+                    Median annual · P25 ₹12.8L – P75 ₹21.4L
+                  </div>
+                  <div className="mt-3 relative h-2 w-full rounded-full bg-white/10">
+                    <div className="absolute left-[22%] w-[52%] top-0 h-2 rounded-full bg-[#E2C275]/40" />
+                    <div className="absolute left-[48%] top-0 h-2 w-1.5 -translate-x-1/2 rounded-full bg-[#F3DFA2]" />
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-white/8 bg-[#0B0B0E]/80 p-4 space-y-2">
+                  <div className="font-mono text-[10px] uppercase tracking-wider text-[#8E887E]">
+                    Top Skills Demand
+                  </div>
+                  {[
+                    { name: 'SQL', pct: 86, color: 'bg-[#E2C275]' },
+                    { name: 'Python', pct: 79, color: 'bg-[#E2C275]' },
+                    { name: 'Power BI', pct: 64, color: 'bg-[#8FB996]' },
+                  ].map((s) => (
+                    <div key={s.name} className="space-y-1">
+                      <div className="flex justify-between text-[11px]">
+                        <span className="font-medium text-[#FAF6EE]">{s.name}</span>
+                        <span className="font-mono text-[#A8A196]">{s.pct}%</span>
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-white/10">
+                        <div className={`h-1.5 rounded-full ${s.color}`} style={{ width: `${s.pct}%` }} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="rounded-xl border border-white/8 bg-[#0B0B0E]/80 p-4 flex flex-col justify-between">
+                  <div>
+                    <div className="font-mono text-[10px] uppercase tracking-wider text-[#8E887E]">
+                      Joveo Ad Posture
+                    </div>
+                    <p className="mt-1.5 text-xs leading-relaxed text-[#D6CFC2]">
+                      Only 29% of local listings disclose pay. Highlighting an explicit band
+                      increases qualified click-through on programmatic boards.
+                    </p>
+                  </div>
+                  <div className="mt-3 flex items-center justify-between border-t border-white/8 pt-2.5 font-mono text-[10px] text-[#8FB996]">
+                    <span>0% LLM Math</span>
+                    <span>100% Evidence IDs</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
 
         {/* 4-Step Flow Explainer */}

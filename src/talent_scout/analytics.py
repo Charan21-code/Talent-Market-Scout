@@ -2,6 +2,7 @@
 
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
+from functools import lru_cache
 import re
 import statistics
 from typing import Any, Optional
@@ -303,6 +304,27 @@ _GENERIC_SKILL_STOPWORDS = {
     "problem solving", "documentation", "reporting", "support",
 }
 
+_SYNONYMS_BY_CANONICAL: dict[str, list[str]] = defaultdict(list)
+for _variant, _canon in SKILL_SYNONYMS.items():
+    _SYNONYMS_BY_CANONICAL[_canon].append(_variant)
+
+
+@lru_cache(maxsize=64)
+def _compile_extra_skill_patterns(
+    extra_skills: tuple[str, ...],
+) -> tuple[tuple[re.Pattern[str], str], ...]:
+    """Compile and cache role-tailored skill regexes once per unique skill list."""
+    compiled: list[tuple[re.Pattern[str], str]] = []
+    for raw in extra_skills:
+        cleaned = re.sub(r"\s+", " ", str(raw or "").strip())
+        if len(cleaned) <= 1 or cleaned.lower() in {"r", "go"} | _GENERIC_SKILL_STOPWORDS:
+            continue
+        canon = canonicalize_skill(cleaned)
+        compiled.append(
+            (re.compile(rf"(?<![A-Za-z0-9]){re.escape(cleaned)}(?![A-Za-z0-9])", re.IGNORECASE), canon)
+        )
+    return tuple(compiled)
+
 
 def extract_posting_deterministic(
     posting: dict[str, Any],
@@ -316,18 +338,12 @@ def extract_posting_deterministic(
     skills: list[str] = []
     seen_skills: set[str] = set()
 
-    # Combine role-tailored LLM skills (checked first) with baseline SKILL_PATTERNS
-    extra_patterns: list[tuple[re.Pattern[str], str]] = []
-    for raw in extra_skills or []:
-        cleaned = re.sub(r"\s+", " ", str(raw or "").strip())
-        if len(cleaned) <= 1 or cleaned.lower() in {"r", "go"} | _GENERIC_SKILL_STOPWORDS:
-            continue
-        canon = canonicalize_skill(cleaned)
-        extra_patterns.append(
-            (re.compile(rf"(?<![A-Za-z0-9]){re.escape(cleaned)}(?![A-Za-z0-9])", re.IGNORECASE), canon)
-        )
-
-    for pat, canon in extra_patterns + _SKILL_PATTERNS:
+    extra_patterns = _compile_extra_skill_patterns(tuple(extra_skills)) if extra_skills else ()
+    for pat, canon in extra_patterns:
+        if canon not in seen_skills and pat.search(combined):
+            seen_skills.add(canon)
+            skills.append(canon)
+    for pat, canon in _SKILL_PATTERNS:
         if canon not in seen_skills and pat.search(combined):
             seen_skills.add(canon)
             skills.append(canon)
@@ -528,8 +544,9 @@ def compute_analytics(
         matched: list[str] = []
         missing: list[str] = []
         for sk in top_8:
-            variants = [k for k, v in SKILL_SYNONYMS.items() if v == sk] + [sk.lower()]
-            if any(re.search(rf"\b{re.escape(v)}\b", jd_lower) for v in variants):
+            variants = _SYNONYMS_BY_CANONICAL.get(sk, []) + [sk.lower()]
+            pattern = r"\b(?:" + "|".join(re.escape(v) for v in dict.fromkeys(variants)) + r")\b"
+            if re.search(pattern, jd_lower):
                 matched.append(sk)
             else:
                 missing.append(sk)
