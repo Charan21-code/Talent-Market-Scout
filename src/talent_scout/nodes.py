@@ -9,10 +9,9 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.store.base import BaseStore
 from langgraph.types import Send, interrupt
 
-from talent_scout.analytics import compute_analytics
+from talent_scout.analytics import compute_analytics, extract_posting_deterministic
 from talent_scout.llm import get_llm, invoke_structured_with_retry
 from talent_scout.schemas import (
-    BatchExtraction,
     ClarificationCheck,
     MarketBrief,
     SearchPlan,
@@ -80,7 +79,8 @@ def intake_and_load_prefs(
                 "(e.g., 1 for target city/country if location is missing/broad, 1 for role specialization/stack if role "
                 "is vague, and optionally 1 for seniority or remote/onsite preference). NEVER ask two questions about "
                 "the same thing (such as asking for city and country separately), and NEVER re-ask for details already provided. "
-                "If clear, set is_clear=True and leave questions empty."
+                "If clear, set is_clear=True, leave questions empty, and also populate `title_variants` (2-4 variants) "
+                "and `country_code` (2-letter ISO code like 'us', 'in', 'gb')."
             )
         ),
         HumanMessage(content=f"Hiring request: {raw_request}"),
@@ -108,6 +108,18 @@ def intake_and_load_prefs(
         f"clear={check.is_clear}, currency={currency}"
     )
 
+    target_count = state.get("target_count") or saved_prefs.get("target_count", 25)
+    search_plan: dict[str, Any] | None = None
+    if check.is_clear and check.title_variants:
+        search_plan = {
+            "title_variants": check.title_variants[:4],
+            "location": check.location,
+            "country_code": (check.country_code or "us").lower(),
+            "date_days": 30,
+            "target_count": target_count,
+            "rationale": "Planned during intake for clear request.",
+        }
+
     return {
         "user_id": user_id,
         "role": check.role,
@@ -115,7 +127,8 @@ def intake_and_load_prefs(
         "seniority": check.seniority or state.get("seniority"),
         "remote_preference": check.remote_preference or state.get("remote_preference"),
         "currency": currency,
-        "target_count": state.get("target_count") or saved_prefs.get("target_count", 25),
+        "target_count": target_count,
+        "search_plan": search_plan,
         "request_clear": check.is_clear,
         "clarifying_questions": check.questions[:3],
         "clarification_answers": state.get("clarification_answers") or {},
@@ -191,7 +204,21 @@ def clarify_user(state: ScoutState, config: RunnableConfig) -> dict[str, Any]:
 
 
 def plan_search(state: ScoutState, config: RunnableConfig) -> dict[str, Any]:
-    """Step 3a: Draft a structured search plan (title variants, geo, country code, dates)."""
+    """Step 3a: Draft a structured search plan (reuses intake plan when already available)."""
+    existing_plan = state.get("search_plan")
+    if existing_plan and existing_plan.get("title_variants"):
+        cc_code = str(existing_plan.get("country_code", "us")).lower()
+        default_ccy = COUNTRY_DEFAULT_CURRENCY.get(cc_code, "USD")
+        currency = state.get("currency") or default_ccy
+        return {
+            "search_plan": existing_plan,
+            "currency": currency,
+            "execution_trace": [
+                f"Planned search: titles={existing_plan.get('title_variants')}, "
+                f"location='{existing_plan.get('location')}' ({cc_code})"
+            ],
+        }
+
     llm = _resolve_llm(config)
     prompt = [
         SystemMessage(
@@ -356,42 +383,13 @@ def fan_out_batches(state: ScoutState) -> list[Send] | str:
 
 
 def extract_batch(batch_state: dict[str, Any], config: RunnableConfig) -> dict[str, Any]:
-    """Parallel worker node: extract skills, seniority, work mode, and text salaries."""
+    """Parallel worker node: deterministic extraction of skills, seniority, work mode, and text salaries."""
     chunk: list[dict[str, Any]] = batch_state.get("batch") or []
     batch_idx: int = batch_state.get("batch_idx", 0)
     if not chunk:
         return {"extracted_records": []}
 
-    llm = _resolve_llm(config)
-    compact_items = [
-        {
-            "posting_id": str(p.get("id", "")),
-            "title": p.get("title", ""),
-            "description": _compact_description(p.get("description") or ""),
-        }
-        for p in chunk
-    ]
-
-    prompt = [
-        SystemMessage(
-            content=(
-                "Extract structured attributes for each job posting. "
-                "For `skills`, list canonical technical/domain skills mentioned (e.g., 'Python', 'SQL', 'PostgreSQL', 'AWS'). "
-                "Only extract `salary_min_annual` / `salary_max_annual` if explicitly stated in the text."
-            )
-        ),
-        HumanMessage(content=f"Postings batch:\n{json.dumps(compact_items)}"),
-    ]
-
-    try:
-        extraction = invoke_structured_with_retry(llm, BatchExtraction, prompt)
-        records = [r.model_dump() for r in extraction.records]
-    except Exception as exc:  # noqa: BLE001
-        return {
-            "extracted_records": [],
-            "errors": [f"Batch {batch_idx} extraction error: {exc}"],
-        }
-
+    records = [extract_posting_deterministic(p) for p in chunk]
     return {
         "extracted_records": records,
         "execution_trace": [f"Analysed batch {batch_idx + 1} ({len(chunk)} postings)"],

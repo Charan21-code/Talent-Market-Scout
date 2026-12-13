@@ -64,6 +64,29 @@ SKILL_SYNONYMS: dict[str, str] = {
     "apache airflow": "Apache Airflow",
     "kafka": "Apache Kafka",
     "apache kafka": "Apache Kafka",
+    "pandas": "Pandas",
+    "numpy": "NumPy",
+    "scikit-learn": "Scikit-learn",
+    "sklearn": "Scikit-learn",
+    "pytorch": "PyTorch",
+    "tensorflow": "TensorFlow",
+    "databricks": "Databricks",
+    "bigquery": "BigQuery",
+    "redshift": "Redshift",
+    "etl": "ETL",
+    "data modeling": "Data Modeling",
+    "a/b testing": "A/B Testing",
+    "dax": "DAX",
+    "qlik": "Qlik",
+    "qliksense": "Qlik",
+    "sap": "SAP",
+    "salesforce": "Salesforce",
+    "jira": "JIRA",
+    "rest api": "REST API",
+    "graphql": "GraphQL",
+    "linux": "Linux",
+    "hadoop": "Hadoop",
+    "statistics": "Statistics",
 }
 
 
@@ -142,6 +165,114 @@ def format_currency_value(amount: Optional[float], currency: str = "USD") -> str
         lakhs = amount / 100_000.0
         return f"₹{lakhs:.2f} Lakhs (₹{format_indian_number(amount)})"
     return f"{ccy} {int(round(amount)):,}"
+
+
+_SKILL_PATTERNS: list[tuple[re.Pattern[str], str]] = [
+    (
+        re.compile(
+            rf"(?<![A-Za-z0-9]){re.escape(variant)}(?![A-Za-z0-9])",
+            re.IGNORECASE,
+        ),
+        canonical,
+    )
+    for variant, canonical in sorted(SKILL_SYNONYMS.items(), key=lambda kv: len(kv[0]), reverse=True)
+]
+
+_SENIORITY_RULES: list[tuple[re.Pattern[str], str]] = [
+    (re.compile(r"\b(lead|staff|principal|architect|head of|director|vp)\b", re.IGNORECASE), "Lead/Staff"),
+    (re.compile(r"\b(senior|sr\.?)\b", re.IGNORECASE), "Senior"),
+    (re.compile(r"\b(junior|jr\.?|entry[\s-]?level|fresher|intern|trainee|graduate|associate)\b", re.IGNORECASE), "Entry"),
+    (re.compile(r"\b(mid[\s-]?level|intermediate)\b", re.IGNORECASE), "Mid"),
+]
+
+_WORK_MODE_RULES: list[tuple[re.Pattern[str], str]] = [
+    (re.compile(r"\bhybrid\b", re.IGNORECASE), "Hybrid"),
+    (re.compile(r"\b(remote|work from home|wfh|telecommute)\b", re.IGNORECASE), "Remote"),
+    (re.compile(r"\b(on[\s-]?site|onsite|in[\s-]?office|in[\s-]?person)\b", re.IGNORECASE), "Onsite"),
+]
+
+
+def _extract_text_salary(text: str) -> tuple[Optional[float], Optional[float], Optional[str]]:
+    """Extract explicit annual salary range from job description text."""
+    # Pattern 1: Indian LPA / Lakhs (e.g., "12 - 18 LPA", "10.5 Lakhs")
+    m_lpa = re.search(
+        r"(\d+(?:\.\d+)?)\s*(?:-|to|–)\s*(\d+(?:\.\d+)?)\s*(?:lpa|lakhs?(?:\s*per\s*annum)?)",
+        text,
+        re.IGNORECASE,
+    )
+    if m_lpa:
+        return float(m_lpa.group(1)) * 100_000, float(m_lpa.group(2)) * 100_000, "INR"
+
+    m_lpa_single = re.search(
+        r"(\d+(?:\.\d+)?)\s*(?:lpa|lakhs?\s*per\s*annum)",
+        text,
+        re.IGNORECASE,
+    )
+    if m_lpa_single:
+        val = float(m_lpa_single.group(1)) * 100_000
+        return val, val, "INR"
+
+    # Pattern 2: USD $90k - $120k or $90,000 - $120,000
+    m_usd_k = re.search(
+        r"\$\s*(\d+(?:\.\d+)?)\s*k\s*(?:-|to|–)\s*\$?\s*(\d+(?:\.\d+)?)\s*k",
+        text,
+        re.IGNORECASE,
+    )
+    if m_usd_k:
+        return float(m_usd_k.group(1)) * 1_000, float(m_usd_k.group(2)) * 1_000, "USD"
+
+    m_usd_full = re.search(
+        r"\$\s*(\d{2,3},\d{3})\s*(?:-|to|–)\s*\$?\s*(\d{2,3},\d{3})",
+        text,
+    )
+    if m_usd_full:
+        lo = float(m_usd_full.group(1).replace(",", ""))
+        hi = float(m_usd_full.group(2).replace(",", ""))
+        return lo, hi, "USD"
+
+    return None, None, None
+
+
+def extract_posting_deterministic(posting: dict[str, Any]) -> dict[str, Any]:
+    """Extract skills, seniority, work mode, and explicit text salaries with zero LLM tokens."""
+    title = (posting.get("title") or "").strip()
+    desc = (posting.get("description") or "").strip()
+    combined = f"{title}\n{desc}"
+
+    skills: list[str] = []
+    seen_skills: set[str] = set()
+    for pat, canon in _SKILL_PATTERNS:
+        if canon not in seen_skills and pat.search(combined):
+            seen_skills.add(canon)
+            skills.append(canon)
+
+    seniority = "Unknown"
+    for pat, label in _SENIORITY_RULES:
+        if pat.search(title) or pat.search(desc):
+            seniority = label
+            break
+
+    work_mode = "Unknown"
+    for pat, label in _WORK_MODE_RULES:
+        if pat.search(combined):
+            work_mode = label
+            break
+
+    s_min: Optional[float] = None
+    s_max: Optional[float] = None
+    s_ccy: Optional[str] = None
+    if posting.get("salary_min") is None and posting.get("salary_max") is None:
+        s_min, s_max, s_ccy = _extract_text_salary(combined)
+
+    return {
+        "posting_id": str(posting.get("id", "")),
+        "skills": skills,
+        "seniority": seniority,
+        "work_mode": work_mode,
+        "salary_min_annual": s_min,
+        "salary_max_annual": s_max,
+        "salary_currency": s_ccy,
+    }
 
 
 def _percentile(sorted_vals: list[float], pct: float) -> float:

@@ -26,6 +26,14 @@ class ClarificationCheck(BaseModel):
         default_factory=list,
         description="1 to 3 targeted clarifying questions if is_clear is False; empty if True.",
     )
+    title_variants: list[str] = Field(
+        default_factory=list,
+        description="When is_clear is True, provide 2 to 4 realistic job title variants to search.",
+    )
+    country_code: Optional[str] = Field(
+        default=None,
+        description="When is_clear is True, 2-letter ISO country code (e.g. 'us', 'in', 'gb', 'ca', 'au').",
+    )
 
 
 class SearchPlan(BaseModel):

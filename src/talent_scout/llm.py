@@ -1,5 +1,6 @@
 """Model-agnostic LLM factory supporting Cloud and Local providers."""
 
+import json
 import os
 import re
 import threading
@@ -158,9 +159,12 @@ def invoke_structured_with_retry(
         sem = acquire_rate_limit(llm)
         try:
             if use_json_mode:
-                fields = ", ".join(schema.model_fields.keys())
+                schema_json = json.dumps(schema.model_json_schema(), separators=(",", ":"))
                 json_hint = SystemMessage(
-                    content=f"Respond with valid JSON only, containing keys: {fields}."
+                    content=(
+                        "Respond with a single valid JSON object (no markdown fences) that strictly "
+                        f"conforms to this JSON Schema:\n{schema_json}"
+                    )
                 )
                 active_structured = llm.with_structured_output(schema, method="json_mode")
                 result = active_structured.invoke([json_hint, *messages])
