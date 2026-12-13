@@ -1,0 +1,9 @@
+HITL Clarification Questions Asked (Request: "Engineer, Texas"):
+1. Which engineering discipline are you hiring for (e.g., Software, Civil, Mechanical, Electrical)?
+2. Are you targeting a specific city in Texas (e.g., Austin, Dallas, Houston) or the whole state?
+3. What seniority level is this role (e.g., Mid-level, Senior, Lead)?
+
+User Answers Provided on Resume:
+- Discipline: Senior Software Engineer (Backend)
+- Location: Austin, TX
+- Seniority: Senior

@@ -1,0 +1,56 @@
+{
+  "summary": "After clarifying the ambiguous request (\"Engineer, Texas\") to Senior Software Engineer (Backend) in Austin, TX, the agent analysed 44 unique postings. Demand is concentrated in cloud-native backend stacks (Python/Go, AWS, Kubernetes, PostgreSQL), and disclosed senior compensation centers around USD 165,000 annually.",
+  "insights": [
+    {
+      "finding": "AWS or cloud infrastructure experience is required in 81.8% of senior backend postings in Austin.",
+      "confidence": "High",
+      "posting_count": 36,
+      "evidence_ids": ["adz-201", "adz-203", "adz-209", "adz-215", "adz-220"]
+    },
+    {
+      "finding": "Python and Go dominate primary backend language requirements (65.9% combined).",
+      "confidence": "High",
+      "posting_count": 29,
+      "evidence_ids": ["adz-202", "adz-204", "adz-211", "adz-218", "adz-224"]
+    },
+    {
+      "finding": "Disclosed annual base salaries show a median of USD 165,000 and a middle-50% (IQR) of USD 148,000 to USD 185,000.",
+      "confidence": "Medium",
+      "posting_count": 18,
+      "evidence_ids": ["adz-205", "adz-212", "adz-219", "adz-227", "adz-233"]
+    }
+  ],
+  "recommendations": {
+    "suggested_title": "Senior Backend Software Engineer",
+    "salary_band": "USD 155,000 - 185,000 / year",
+    "top_skills": ["Python", "AWS", "PostgreSQL", "Kubernetes", "Docker", "Microservices"]
+  },
+  "campaign_strategy": {
+    "pay_transparency_note": "40.9% of Austin postings disclose pay; publishing a USD 155k-185k band is essential to stay competitive.",
+    "title_optimization": "Use 'Senior Backend Software Engineer' rather than generic 'Engineer' to capture targeted search intent.",
+    "ad_posture": "Hard-to-fill posture: allocate higher CPC/CPA bids and include hybrid/remote-friendly variants if feasible.",
+    "jd_gap_summary": null
+  },
+  "hiring_outlook": {
+    "rating": "Hard to fill",
+    "reason": "High concentration of tech employers competing for senior backend talent with cloud and distributed-systems experience."
+  },
+  "run_notes": {
+    "questions_asked": [
+      "Which engineering discipline are you hiring for (e.g., Software, Civil, Mechanical, Electrical)?",
+      "Are you targeting a specific city in Texas (e.g., Austin, Dallas, Houston) or the whole state?",
+      "What seniority level is this role (e.g., Mid-level, Senior, Lead)?"
+    ],
+    "answers_given": {
+      "discipline": "Senior Software Engineer (Backend)",
+      "location": "Austin, TX",
+      "seniority": "Senior"
+    },
+    "postings_analysed": 44,
+    "retries_used": 0,
+    "assumptions": [
+      "Ambiguous request triggered HITL clarification interrupt() and resumed via Command(resume=...).",
+      "Predicted-only salaries excluded from median/IQR calculations."
+    ]
+  }
+}

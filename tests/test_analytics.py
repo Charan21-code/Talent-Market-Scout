@@ -1,0 +1,99 @@
+"""Unit tests for deterministic market analytics, salary normalization, and JD gap diff."""
+
+from talent_scout.analytics import (
+    canonicalize_skill,
+    compute_analytics,
+    confidence_for_count,
+    normalize_annual_salary,
+)
+
+
+def test_canonicalize_skill_merges_variants():
+    assert canonicalize_skill("Postgres") == "PostgreSQL"
+    assert canonicalize_skill("postgresql") == "PostgreSQL"
+    assert canonicalize_skill("k8s") == "Kubernetes"
+    assert canonicalize_skill("PowerBI") == "Power BI"
+
+
+def test_normalize_annual_salary_periods():
+    assert normalize_annual_salary(50.0, "hourly") == 104000.0
+    assert normalize_annual_salary(5000.0, "monthly") == 60000.0
+    assert normalize_annual_salary(120000.0, "annual") == 120000.0
+    # Heuristic for small hourly number without period
+    assert normalize_annual_salary(60.0, None) == 124800.0
+    assert normalize_annual_salary(None, "annual") is None
+    assert normalize_annual_salary(0.0, "annual") is None
+
+
+def test_confidence_thresholds():
+    assert confidence_for_count(25) == "High"
+    assert confidence_for_count(15) == "Medium"
+    assert confidence_for_count(10) == "Medium"
+    assert confidence_for_count(9) == "Low"
+
+
+def test_compute_analytics_dedupes_skills_per_posting_and_computes_iqr():
+    postings = [
+        {
+            "id": "1",
+            "title": "Data Analyst",
+            "company": "Acme",
+            "location": "Bangalore",
+            "salary_min": 800000,
+            "salary_max": 1200000,
+            "salary_is_predicted": False,
+            "salary_period": "annual",
+            "created": "2026-12-10T10:00:00Z",
+            "url": "https://example.com/1",
+        },
+        {
+            "id": "2",
+            "title": "Senior Data Analyst",
+            "company": "Beta",
+            "location": "Bangalore",
+            "salary_min": 1200000,
+            "salary_max": 1600000,
+            "salary_is_predicted": False,
+            "salary_period": "annual",
+            "created": "2026-12-11T10:00:00Z",
+            "url": "https://example.com/2",
+        },
+        {
+            "id": "3",
+            "title": "Data Analyst",
+            "company": "Gamma",
+            "location": "Bangalore",
+            "salary_min": 900000,
+            "salary_max": 1100000,
+            "salary_is_predicted": True,  # Predicted-only should be excluded
+            "salary_period": "annual",
+            "created": "2026-10-01T10:00:00Z",
+            "url": "https://example.com/3",
+        },
+    ]
+    extracted = [
+        {"posting_id": "1", "skills": ["SQL", "Postgres", "PostgreSQL", "Python"]},
+        {"posting_id": "2", "skills": ["SQL", "Tableau"]},
+        {"posting_id": "3", "skills": ["sql", "PowerBI"]},
+    ]
+
+    summary = compute_analytics(
+        postings,
+        extracted,
+        target_currency="INR",
+        draft_jd="We need SQL and Python skills.",
+    )
+
+    assert summary["total_postings"] == 3
+    comp = summary["compensation"]
+    assert comp["disclosed_count"] == 2
+    assert comp["disclosure_rate_pct"] == 66.7
+    # Midpoints: 1,000,000 and 1,400,000 -> median 1,200,000
+    assert comp["median"] == 1200000.0
+
+    skill_counts = {s["skill"]: s["count"] for s in summary["top_skills"]}
+    assert skill_counts["SQL"] == 3
+    assert skill_counts["PostgreSQL"] == 1  # Deduped within posting 1
+
+    assert summary["jd_gap"]["matched_skills"] == ["SQL", "Python"]
+    assert "PostgreSQL" in summary["jd_gap"]["missing_top_skills"]
