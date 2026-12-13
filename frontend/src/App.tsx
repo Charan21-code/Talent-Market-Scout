@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, ChevronUp, Compass, Home, Play, RotateCcw, Settings2, Sparkles } from 'lucide-react'
 import { BriefDashboard } from './components/BriefDashboard'
 import { LandingPage } from './components/LandingPage'
@@ -34,6 +34,7 @@ export function App() {
 
   const [result, setResult] = useState<CompletePayload | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  const abortRef = useRef<AbortController | null>(null)
 
   useEffect(() => {
     fetch('/api/config')
@@ -97,6 +98,10 @@ export function App() {
   const startRun = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!rawRequest.trim()) return
+    abortRef.current?.abort()
+    const controller = new AbortController()
+    abortRef.current = controller
+
     setIsRunning(true)
     setIsTimelineFocused(true)
     setShowConfig(false)
@@ -120,8 +125,10 @@ export function App() {
           jobs_provider: jobsProvider,
         },
         sseHandlers,
+        controller.signal,
       )
     } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return
       setErrorMsg(err instanceof Error ? err.message : String(err))
       setIsRunning(false)
       setIsTimelineFocused(false)
@@ -130,6 +137,10 @@ export function App() {
 
   const resumeRun = async (resumeValue: unknown) => {
     if (!threadId) return
+    abortRef.current?.abort()
+    const controller = new AbortController()
+    abortRef.current = controller
+
     setIsRunning(true)
     setIsTimelineFocused(true)
     setInterrupt(null)
@@ -147,8 +158,10 @@ export function App() {
           jobs_provider: jobsProvider,
         },
         sseHandlers,
+        controller.signal,
       )
     } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return
       setErrorMsg(err instanceof Error ? err.message : String(err))
       setIsRunning(false)
       setIsTimelineFocused(false)
@@ -440,7 +453,14 @@ export function App() {
               onClarifyChange={(q, val) =>
                 setClarifyAnswers((prev) => ({ ...prev, [q]: val }))
               }
-              onResumeClarify={() => resumeRun(clarifyAnswers)}
+              onResumeClarify={() => {
+                const hasAnswer = Object.values(clarifyAnswers).some((v) => v.trim().length > 0)
+                if (!hasAnswer) {
+                  setErrorMsg('Please answer at least one clarifying question before resuming.')
+                  return
+                }
+                resumeRun(clarifyAnswers)
+              }}
               planTitles={planTitles}
               onPlanTitlesChange={setPlanTitles}
               planLocation={planLocation}

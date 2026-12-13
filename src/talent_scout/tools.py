@@ -3,10 +3,15 @@
 import os
 import re
 import time
-from typing import Any
+from typing import Any, Optional
 
 import httpx
 from langchain_core.tools import tool
+
+COUNTRY_NAMES_FOR_LOCATION = {
+    "india", "us", "usa", "united states", "uk", "united kingdom", "gb",
+    "canada", "australia", "germany", "france", "netherlands", "singapore",
+}
 
 COUNTRY_DEFAULT_CURRENCY: dict[str, str] = {
     "us": "USD",
@@ -131,9 +136,9 @@ def dedupe_postings(postings: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return unique
 
 
-def resolve_jobs_provider() -> str:
-    """Resolve which Jobs API provider to use from JOBS_API_PROVIDER or available keys."""
-    explicit = os.getenv("JOBS_API_PROVIDER", "auto").strip().lower()
+def resolve_jobs_provider(override: Optional[str] = None) -> str:
+    """Resolve which Jobs API provider to use from explicit override, JOBS_API_PROVIDER, or available keys."""
+    explicit = (override or os.getenv("JOBS_API_PROVIDER", "auto")).strip().lower()
     if explicit in {"jsearch", "adzuna", "remotive", "all"}:
         return explicit
 
@@ -247,8 +252,9 @@ def fetch_adzuna_postings(
         "max_days_old": max(max_days_old, 1),
         "content-type": "application/json",
     }
-    if location and location.strip().lower() not in {"remote", "anywhere", "any"}:
-        params["where"] = location.strip()
+    loc_clean = (location or "").strip()
+    if loc_clean and loc_clean.lower() not in ({"remote", "anywhere", "any"} | COUNTRY_NAMES_FOR_LOCATION):
+        params["where"] = loc_clean
 
     last_error = ""
     for attempt in range(3):
@@ -331,6 +337,7 @@ def search_jobs(
     max_days_old: int = 30,
     page: int = 1,
     results_per_page: int = 50,
+    provider_override: Optional[str] = None,
 ) -> dict[str, Any]:
     """Search real job postings using the configured Jobs API provider (JSearch, Adzuna, or Remotive).
 
@@ -345,7 +352,7 @@ def search_jobs(
     Returns:
         Dictionary with 'ok', 'total_available', 'postings', and optional 'error'.
     """
-    provider = resolve_jobs_provider()
+    provider = resolve_jobs_provider(provider_override)
     if provider == "all":
         combined: list[dict[str, Any]] = []
         errors: list[str] = []

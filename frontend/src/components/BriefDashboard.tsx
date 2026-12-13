@@ -63,6 +63,11 @@ export function BriefDashboard({ data }: { data: CompletePayload }) {
 
   return (
     <div className="space-y-5 animate-fade-up">
+      {data.errors && data.errors.length > 0 && (
+        <div className="rounded-2xl border border-[#E2C275]/40 bg-[#E2C275]/10 px-4 py-3 text-xs text-[#F3DFA2]">
+          <strong>Warnings during fetch:</strong> {data.errors.join(' | ')}
+        </div>
+      )}
       {/* Header + Export */}
       <div className="glass-card flex flex-wrap items-start justify-between gap-4 rounded-2xl p-6">
         <div>
@@ -225,10 +230,26 @@ export function BriefDashboard({ data }: { data: CompletePayload }) {
                       </span>
                       <span>P75: {comp.p75_formatted || comp.p75}</span>
                     </div>
-                    <div className="relative h-3 w-full rounded-full bg-white/10">
-                      <div className="absolute left-[20%] right-[20%] top-0 h-3 rounded-full bg-[#E2C275]/35" />
-                      <div className="absolute left-1/2 top-0 h-3 w-1.5 -translate-x-1/2 rounded-full bg-[#F3DFA2] shadow-[0_0_12px_rgba(243,223,162,0.9)]" />
-                    </div>
+                    {(() => {
+                      const lo = comp.min ?? comp.p25 ?? 0
+                      const hi = comp.max ?? comp.p75 ?? (lo || 1)
+                      const span = hi > lo ? hi - lo : 1
+                      const p25Pct = Math.max(0, Math.min(100, (((comp.p25 ?? lo) - lo) / span) * 100))
+                      const p75Pct = Math.max(p25Pct, Math.min(100, (((comp.p75 ?? hi) - lo) / span) * 100))
+                      const medPct = Math.max(0, Math.min(100, (((comp.median ?? lo) - lo) / span) * 100))
+                      return (
+                        <div className="relative h-3 w-full rounded-full bg-white/10">
+                          <div
+                            className="absolute top-0 h-3 rounded-full bg-[#E2C275]/35"
+                            style={{ left: `${p25Pct}%`, width: `${Math.max(4, p75Pct - p25Pct)}%` }}
+                          />
+                          <div
+                            className="absolute top-0 h-3 w-1.5 -translate-x-1/2 rounded-full bg-[#F3DFA2] shadow-[0_0_12px_rgba(243,223,162,0.9)]"
+                            style={{ left: `${medPct}%` }}
+                          />
+                        </div>
+                      )
+                    })()}
                   </div>
                 ) : (
                   <p className="mt-2 text-sm text-[#8E887E]">

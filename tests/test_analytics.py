@@ -129,3 +129,19 @@ def test_deterministic_extraction_avoids_rd_false_positive_and_extracts_hardware
     )
     assert {"ICU", "BLS", "ACLS", "EMR"}.issubset(set(nurse_ext["skills"]))
     assert "R" not in nurse_ext["skills"]
+
+    # Title seniority beats description seniority; 'hybrid cloud' is not Hybrid work mode; monthly INR -> annual
+    edge_ext = extract_posting_deterministic(
+        {
+            "id": "edge-1",
+            "title": "Junior Cloud Engineer",
+            "description": "Report to Lead Architect on hybrid cloud Terraform systems. Pay ₹40,000 - ₹60,000 per month.",
+        },
+        extra_skills=["Communication", "Design", "Terraform"],
+    )
+    assert edge_ext["seniority"] == "Entry"
+    assert edge_ext["work_mode"] == "Unknown"
+    assert edge_ext["salary_min_annual"] == 480000.0
+    assert edge_ext["salary_max_annual"] == 720000.0
+    assert "Terraform" in edge_ext["skills"]
+    assert "Communication" not in edge_ext["skills"]

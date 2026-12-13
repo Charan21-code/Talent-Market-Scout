@@ -219,7 +219,7 @@ _SENIORITY_RULES: list[tuple[re.Pattern[str], str]] = [
 ]
 
 _WORK_MODE_RULES: list[tuple[re.Pattern[str], str]] = [
-    (re.compile(r"\bhybrid\b", re.IGNORECASE), "Hybrid"),
+    (re.compile(r"\bhybrid\b(?!\s+(?:cloud|architecture|vehicle|vehicles|car|cars|model|models|app|apps|system|systems|powertrain|energy|network))", re.IGNORECASE), "Hybrid"),
     (re.compile(r"\b(remote|work from home|wfh|telecommute)\b", re.IGNORECASE), "Remote"),
     (re.compile(r"\b(on[\s-]?site|onsite|in[\s-]?office|in[\s-]?person)\b", re.IGNORECASE), "Onsite"),
 ]
@@ -227,7 +227,7 @@ _WORK_MODE_RULES: list[tuple[re.Pattern[str], str]] = [
 
 def _extract_text_salary(text: str) -> tuple[Optional[float], Optional[float], Optional[str]]:
     """Extract explicit annual salary range from job description text."""
-    # Pattern 1: Indian LPA / Lakhs (e.g., "12 - 18 LPA", "10.5 Lakhs")
+    # Pattern 1: Indian LPA / Lakhs (e.g., "12 - 18 LPA", "10.5 Lakhs", "CTC 15 Lakhs")
     m_lpa = re.search(
         r"(\d+(?:\.\d+)?)\s*(?:-|to|–)\s*(\d+(?:\.\d+)?)\s*(?:lpa|lakhs?(?:\s*per\s*annum)?)",
         text,
@@ -237,7 +237,7 @@ def _extract_text_salary(text: str) -> tuple[Optional[float], Optional[float], O
         return float(m_lpa.group(1)) * 100_000, float(m_lpa.group(2)) * 100_000, "INR"
 
     m_lpa_single = re.search(
-        r"(\d+(?:\.\d+)?)\s*(?:lpa|lakhs?\s*per\s*annum)",
+        r"(\d+(?:\.\d+)?)\s*(?:lpa|lakhs?)",
         text,
         re.IGNORECASE,
     )
@@ -245,7 +245,15 @@ def _extract_text_salary(text: str) -> tuple[Optional[float], Optional[float], O
         val = float(m_lpa_single.group(1)) * 100_000
         return val, val, "INR"
 
-    # Pattern 2: USD $90k - $120k or $90,000 - $120,000
+    # Pattern 2: USD $90k - $120k or $50 - $65/hr
+    m_usd_hr = re.search(
+        r"\$\s*(\d+(?:\.\d+)?)\s*(?:-|to|–)\s*\$?\s*(\d+(?:\.\d+)?)\s*(?:/\s*hr|per\s*hour|hourly)",
+        text,
+        re.IGNORECASE,
+    )
+    if m_usd_hr:
+        return float(m_usd_hr.group(1)) * 2080, float(m_usd_hr.group(2)) * 2080, "USD"
+
     m_usd_k = re.search(
         r"\$\s*(\d+(?:\.\d+)?)\s*k\s*(?:-|to|–)\s*\$?\s*(\d+(?:\.\d+)?)\s*k",
         text,
@@ -263,7 +271,18 @@ def _extract_text_salary(text: str) -> tuple[Optional[float], Optional[float], O
         hi = float(m_usd_full.group(2).replace(",", ""))
         return lo, hi, "USD"
 
-    # Pattern 3: Full INR / ₹ numeric range (e.g., "₹8,00,000 - ₹12,00,000" or "INR 12,00,000")
+    # Pattern 3: INR / ₹ monthly (e.g., "₹40,000 - ₹60,000 per month")
+    m_inr_mo = re.search(
+        r"(?:₹|rs\.?|inr)\s*([\d,]{4,9})\s*(?:-|to|–)\s*(?:₹|rs\.?|inr)?\s*([\d,]{4,9})\s*(?:/\s*mo(?:nth)?|per\s*month|pm)",
+        text,
+        re.IGNORECASE,
+    )
+    if m_inr_mo:
+        lo = float(m_inr_mo.group(1).replace(",", "")) * 12
+        hi = float(m_inr_mo.group(2).replace(",", "")) * 12
+        return lo, hi, "INR"
+
+    # Pattern 4: Full INR / ₹ annual numeric range (e.g., "₹8,00,000 - ₹12,00,000")
     m_inr = re.search(
         r"(?:₹|rs\.?|inr)\s*([\d,]{5,12})\s*(?:-|to|–)\s*(?:₹|rs\.?|inr)?\s*([\d,]{5,12})",
         text,
@@ -276,6 +295,13 @@ def _extract_text_salary(text: str) -> tuple[Optional[float], Optional[float], O
             return lo, hi, "INR"
 
     return None, None, None
+
+
+_GENERIC_SKILL_STOPWORDS = {
+    "communication", "design", "testing", "hardware", "software", "analysis",
+    "management", "engineering", "development", "research", "teamwork", "leadership",
+    "problem solving", "documentation", "reporting", "support",
+}
 
 
 def extract_posting_deterministic(
@@ -294,7 +320,7 @@ def extract_posting_deterministic(
     extra_patterns: list[tuple[re.Pattern[str], str]] = []
     for raw in extra_skills or []:
         cleaned = re.sub(r"\s+", " ", str(raw or "").strip())
-        if len(cleaned) <= 1 or cleaned.lower() in {"r", "go"}:
+        if len(cleaned) <= 1 or cleaned.lower() in {"r", "go"} | _GENERIC_SKILL_STOPWORDS:
             continue
         canon = canonicalize_skill(cleaned)
         extra_patterns.append(
@@ -306,11 +332,17 @@ def extract_posting_deterministic(
             seen_skills.add(canon)
             skills.append(canon)
 
+    # Check all seniority rules on title first, then fall back to description
     seniority = "Unknown"
     for pat, label in _SENIORITY_RULES:
-        if pat.search(title) or pat.search(desc):
+        if pat.search(title):
             seniority = label
             break
+    if seniority == "Unknown":
+        for pat, label in _SENIORITY_RULES:
+            if pat.search(desc):
+                seniority = label
+                break
 
     work_mode = "Unknown"
     for pat, label in _WORK_MODE_RULES:

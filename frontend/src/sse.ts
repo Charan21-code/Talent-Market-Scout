@@ -12,11 +12,13 @@ export async function streamScoutSSE(
   url: string,
   body: Record<string, unknown>,
   handlers: SSEHandlers,
+  signal?: AbortSignal,
 ): Promise<void> {
   const resp = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
+    signal,
   })
   if (!resp.ok || !resp.body) {
     throw new Error(`HTTP ${resp.status}: ${await resp.text()}`)

@@ -300,10 +300,13 @@ def review_plan(state: ScoutState) -> dict[str, Any]:
     if isinstance(edited, dict):
         plan.update({k: v for k, v in edited.items() if v is not None})
 
-    return {
+    result: dict[str, Any] = {
         "search_plan": plan,
         "execution_trace": [f"Search plan reviewed by user: titles={plan.get('title_variants')}"],
     }
+    if isinstance(edited, dict) and edited.get("location"):
+        result["location"] = str(edited["location"]).strip()
+    return result
 
 
 def fetch_postings(state: ScoutState, config: RunnableConfig) -> dict[str, Any]:
@@ -332,8 +335,11 @@ def fetch_postings(state: ScoutState, config: RunnableConfig) -> dict[str, Any]:
     gathered: list[dict[str, Any]] = list(state.get("postings") or [])
     new_errors: list[str] = []
 
+    jobs_provider = (config or {}).get("configurable", {}).get("jobs_provider")
     for tc in tool_calls[:4]:
-        args = tc.get("args", {})
+        args = dict(tc.get("args", {}))
+        if jobs_provider:
+            args["provider_override"] = jobs_provider
         result = search_jobs.invoke(args)
         if isinstance(result, dict):
             if not result.get("ok") and result.get("error"):
@@ -371,14 +377,19 @@ def broaden_search(state: ScoutState) -> dict[str, Any]:
     # Widen date window
     plan["date_days"] = min(int(plan.get("date_days", 30)) + 30, 90)
 
-    # Broaden titles by stripping seniority qualifiers
+    # Broaden titles: strip seniority prefixes OR rotate next variant to index 0 so fetch_postings queries a new title
     simplified_role = role
     for prefix in ("Senior ", "Lead ", "Principal ", "Staff ", "Junior ", "Entry "):
         if simplified_role.lower().startswith(prefix.lower()):
             simplified_role = simplified_role[len(prefix):]
     variants = list(plan.get("title_variants") or [])
-    if simplified_role and simplified_role not in variants:
+    if simplified_role and simplified_role != variants[0] if variants else True:
+        if simplified_role in variants:
+            variants.remove(simplified_role)
         variants.insert(0, simplified_role)
+    elif len(variants) > 1:
+        # Rotate second variant to front so retry doesn't re-query the identical string
+        variants.append(variants.pop(0))
     plan["title_variants"] = variants[:4]
 
     # On second retry, broaden location (e.g., "Austin, TX" -> "TX" or country-wide)
@@ -516,8 +527,54 @@ def _render_markdown(brief: MarketBrief, role: str, location: str) -> str:
 
 def write_brief(state: ScoutState, config: RunnableConfig) -> dict[str, Any]:
     """Step 5: Generate the final structured MarketBrief (JSON + Markdown)."""
-    llm = _resolve_llm(config)
     analytics = state.get("analytics_summary") or {}
+    role = state.get("role", "Unknown Role")
+    location = state.get("location", "Unknown Location")
+
+    # Handle 0-posting runs gracefully without fabricating insights via LLM
+    if int(analytics.get("total_postings", 0)) == 0:
+        empty_brief = MarketBrief(
+            summary=f"No live job postings were found for {role} in {location}.",
+            insights=[
+                EvidenceInsight(
+                    finding=f"0 matching postings returned after {state.get('retry_count', 0)} broadening retries.",
+                    confidence="Low",
+                    posting_count=0,
+                    evidence_ids=[],
+                )
+            ],
+            recommendations=Recommendations(
+                suggested_title=role,
+                salary_band="Not disclosed (0 postings)",
+                top_skills=(state.get("search_plan") or {}).get("expected_skills", [])[:5],
+            ),
+            campaign_strategy=CampaignStrategy(
+                pay_transparency_note="Insufficient market data; consider disclosing a competitive band to attract initial applicants.",
+                title_optimization=f"Test broader adjacent titles alongside '{role}'.",
+                ad_posture="Start with broader geo/title targeting and monitor impression volume.",
+            ),
+            hiring_outlook=HiringOutlook(
+                rating="Hard to fill",
+                reason="No matching open postings found in the selected job source/window.",
+            ),
+            run_notes=RunNotes(
+                questions_asked=state.get("clarifying_questions") or [],
+                answers_given=state.get("clarification_answers") or {},
+                postings_analysed=0,
+                retries_used=int(state.get("retry_count", 0)),
+                assumptions=[
+                    "0 postings returned by the Jobs API; check API errors, title specificity, or widen location/date window."
+                ],
+            ),
+        )
+        md = _render_markdown(empty_brief, role=role, location=location)
+        return {
+            "brief_json": empty_brief.model_dump(),
+            "brief_markdown": md,
+            "execution_trace": ["Generated empty-market brief (0 postings found)"],
+        }
+
+    llm = _resolve_llm(config)
     # Omit bulky lookup table and trim evidence IDs so write_brief stays under 8k TPM
     analytics_for_llm = {k: v for k, v in analytics.items() if k != "posting_lookup"}
     if "top_skills" in analytics_for_llm:

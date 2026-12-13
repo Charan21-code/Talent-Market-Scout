@@ -69,6 +69,7 @@ def _build_config(
     llm_model: Optional[str] = None,
     llm_api_key: Optional[str] = None,
     llm_base_url: Optional[str] = None,
+    jobs_provider: Optional[str] = None,
 ) -> dict[str, Any]:
     cfg: dict[str, Any] = {"thread_id": thread_id}
     if llm_provider and llm_provider.strip():
@@ -79,6 +80,8 @@ def _build_config(
         cfg["llm_api_key"] = llm_api_key.strip()
     if llm_base_url and llm_base_url.strip():
         cfg["llm_base_url"] = llm_base_url.strip()
+    if jobs_provider and jobs_provider.strip():
+        cfg["jobs_provider"] = jobs_provider.strip().lower()
     return {"configurable": cfg}
 
 
@@ -86,7 +89,11 @@ def _sse(event: str, data: dict[str, Any]) -> str:
     return f"event: {event}\ndata: {json.dumps(data, default=str)}\n\n"
 
 
-def _stream_graph(input_or_cmd: Any, config: dict[str, Any], thread_id: str):
+def _stream_graph(
+    input_or_cmd: Any,
+    config: dict[str, Any],
+    thread_id: str,
+):
     graph = get_graph()
     t_start = time.perf_counter()
     last_t = t_start
@@ -164,8 +171,6 @@ def get_config() -> dict[str, Any]:
 
 @app.post("/api/scout/start")
 def start_scout(req: StartScoutRequest) -> StreamingResponse:
-    if req.jobs_provider and req.jobs_provider.strip():
-        os.environ["JOBS_API_PROVIDER"] = req.jobs_provider.strip().lower()
     thread_id = str(uuid.uuid4())
     cfg = _build_config(
         thread_id,
@@ -173,6 +178,7 @@ def start_scout(req: StartScoutRequest) -> StreamingResponse:
         llm_model=req.llm_model,
         llm_api_key=req.llm_api_key,
         llm_base_url=req.llm_base_url,
+        jobs_provider=req.jobs_provider,
     )
     initial_state = {
         "user_id": req.user_id,
@@ -190,14 +196,13 @@ def start_scout(req: StartScoutRequest) -> StreamingResponse:
 
 @app.post("/api/scout/resume")
 def resume_scout(req: ResumeScoutRequest) -> StreamingResponse:
-    if req.jobs_provider and req.jobs_provider.strip():
-        os.environ["JOBS_API_PROVIDER"] = req.jobs_provider.strip().lower()
     cfg = _build_config(
         req.thread_id,
         llm_provider=req.llm_provider,
         llm_model=req.llm_model,
         llm_api_key=req.llm_api_key,
         llm_base_url=req.llm_base_url,
+        jobs_provider=req.jobs_provider,
     )
     return StreamingResponse(
         _stream_graph(Command(resume=req.resume_value), cfg, req.thread_id),
