@@ -9,7 +9,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import { BookOpen, Check, CheckCircle2, Copy, Download, ExternalLink, FileJson, Info, Search, Sparkles } from 'lucide-react'
+import { BarChart3, BookOpen, Check, CheckCircle2, Code2, Copy, Download, ExternalLink, FileJson, Info, Search, Sparkles } from 'lucide-react'
 import type { CompletePayload } from '../types'
 
 const CONFIDENCE_COLOR: Record<string, string> = {
@@ -157,50 +157,138 @@ export function BriefDashboard({ data }: { data: CompletePayload }) {
         </div>
       </div>
 
-      {/* Tabs */}
-      <div className="flex gap-1 overflow-x-auto border-b border-white/10">
+      {/* Prominent Segmented Tabs */}
+      <div className="glass-card flex flex-wrap gap-2 rounded-2xl p-2">
         {(
           [
-            ['overview', 'Market Brief & Charts'],
-            ['evidence', 'Evidence Explorer'],
-            ['methodology', 'How It Is Calculated'],
-            ['raw', 'Raw JSON'],
+            { id: 'overview', label: 'Market Brief & Charts', icon: BarChart3, badge: null },
+            { id: 'evidence', label: 'Evidence Explorer', icon: Search, badge: brief.insights.length },
+            { id: 'methodology', label: 'How It Is Calculated', icon: BookOpen, badge: null },
+            { id: 'raw', label: 'Raw JSON', icon: Code2, badge: null },
           ] as const
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            onClick={() => setTab(id)}
-            className={`border-b-2 px-4 py-2.5 text-sm font-medium whitespace-nowrap transition-colors cursor-pointer ${tab === id
-              ? 'border-[#E2C275] text-[#F3DFA2]'
-              : 'border-transparent text-[#8E887E] hover:text-[#FAF6EE]'
+        ).map(({ id, label, icon: Icon, badge }) => {
+          const active = tab === id
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setTab(id)}
+              className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
+                active
+                  ? 'border-[#E2C275]/55 bg-gradient-to-r from-[#E2C275]/22 to-[#C5A059]/12 text-[#F3DFA2] shadow-[0_0_20px_rgba(226,194,117,0.16)]'
+                  : 'border-transparent bg-white/[0.03] text-[#C8C1B4] hover:border-white/10 hover:bg-white/[0.07] hover:text-[#FAF6EE]'
               }`}
-          >
-            {label}
-          </button>
-        ))}
+            >
+              <Icon className={`h-3.5 w-3.5 ${active ? 'text-[#E2C275]' : 'text-[#8E887E]'}`} />
+              <span>{label}</span>
+              {badge !== null && (
+                <span
+                  className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] ${
+                    active ? 'bg-[#E2C275]/25 text-[#F3DFA2]' : 'bg-white/10 text-[#A8A196]'
+                  }`}
+                >
+                  {badge}
+                </span>
+              )}
+            </button>
+          )
+        })}
       </div>
 
       {tab === 'overview' && (
-        <div className="space-y-5">
-          {/* Executive Summary */}
-          <div className="glass-card rounded-2xl p-5">
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#E2C275]">
-              <Sparkles className="h-3.5 w-3.5" />
-              Executive Summary
+        <div className="space-y-4">
+          {/* Row 1: Executive Summary (8 cols) + Key Recommendations (4 cols) */}
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+            <div className="glass-card lg:col-span-8 rounded-2xl border-l-2 border-l-[#E2C275] p-5 flex flex-col justify-between">
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-widest text-[#E2C275]">
+                    <Sparkles className="h-3.5 w-3.5" />
+                    Executive Summary
+                  </div>
+                  <span className="font-mono text-[11px] text-[#8E887E]">
+                    {stats.recent_7d_count} posted in 7d · {stats.recent_30d_count} in 30d
+                  </span>
+                </div>
+                <p className="mt-2.5 text-sm leading-relaxed text-[#FAF6EE]">{brief.summary}</p>
+              </div>
+
+              {brief.insights.length > 0 && (
+                <div className="mt-4 grid grid-cols-1 gap-2.5 border-t border-white/10 pt-4 sm:grid-cols-2">
+                  {brief.insights.slice(0, 2).map((ins, i) => (
+                    <div
+                      key={i}
+                      className="rounded-xl border border-white/8 bg-[#09090B]/60 p-3 text-xs"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span
+                          className="font-mono text-[10px] font-semibold uppercase"
+                          style={{ color: CONFIDENCE_COLOR[ins.confidence] || '#E2C275' }}
+                        >
+                          {ins.confidence} Confidence
+                        </span>
+                        <span className="font-mono text-[10px] text-[#8E887E]">
+                          {ins.posting_count} postings
+                        </span>
+                      </div>
+                      <p className="mt-1 text-[#D6CFC2] leading-snug">{ins.finding}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
-            <p className="mt-2.5 text-sm leading-relaxed text-[#D6CFC2]">{brief.summary}</p>
+
+            <div className="glass-card lg:col-span-4 rounded-2xl p-5 space-y-3.5">
+              <h3 className="font-mono text-[11px] font-semibold uppercase tracking-widest text-[#8FB996]">
+                Key Recommendations
+              </h3>
+              <div>
+                <div className="text-[11px] text-[#8E887E]">Target Title</div>
+                <div className="mt-0.5 text-sm font-bold text-[#FAF6EE]">
+                  {brief.recommendations.suggested_title}
+                </div>
+              </div>
+              <div>
+                <div className="text-[11px] text-[#8E887E]">Competitive Band</div>
+                <div className="mt-0.5 font-mono text-sm font-semibold text-[#F3DFA2]">
+                  {brief.recommendations.salary_band}
+                </div>
+              </div>
+              <div>
+                <div className="text-[11px] text-[#8E887E] mb-1.5">Lead Skills in JD</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {brief.recommendations.top_skills.slice(0, 6).map((sk) => (
+                    <span
+                      key={sk}
+                      className="rounded-md border border-[#E2C275]/25 bg-[#E2C275]/10 px-2 py-0.5 text-[11px] font-medium text-[#F3DFA2]"
+                    >
+                      {sk}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </div>
           </div>
 
-          {/* Charts Grid */}
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            {/* Top Skills Bar Chart */}
-            <div className="glass-card rounded-2xl p-5">
-              <div className="mb-3 flex items-center justify-between">
+          {/* Row 2: Top Skills Chart (7 cols) + Compensation & Breakdowns (5 cols) */}
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+            <div className="glass-card lg:col-span-7 rounded-2xl p-5">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-semibold text-[#FAF6EE]">Top Skills Demand</h3>
-                <span className="text-[11px] text-[#8E887E]">Color = Confidence</span>
+                <div className="flex items-center gap-3 text-[11px] text-[#A8A196]">
+                  <span className="inline-flex items-center gap-1">
+                    <span className="h-2 w-2 rounded-full bg-[#E2C275]" /> High
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="h-2 w-2 rounded-full bg-[#8FB996]" /> Medium
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="h-2 w-2 rounded-full bg-[#D48C70]" /> Low
+                  </span>
+                </div>
               </div>
               {skillsChartData.length > 0 ? (
-                <div className="h-64 w-full">
+                <div className="h-72 w-full">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={skillsChartData} layout="vertical" margin={{ left: 16, right: 20 }}>
                       <CartesianGrid strokeDasharray="3 3" stroke="rgba(250,246,238,0.08)" horizontal={false} />
@@ -238,7 +326,7 @@ export function BriefDashboard({ data }: { data: CompletePayload }) {
             </div>
 
             {/* Seniority & Work Mode + Salary Band */}
-            <div className="space-y-4">
+            <div className="lg:col-span-5 space-y-4">
               {/* Salary Range Card */}
               <div className="glass-card rounded-2xl p-5">
                 <h3 className="text-sm font-semibold text-[#FAF6EE]">Compensation Spread (P25 — Median — P75)</h3>
@@ -342,28 +430,67 @@ export function BriefDashboard({ data }: { data: CompletePayload }) {
             </div>
           </div>
 
-          {/* Joveo Campaign Strategy & Draft JD Gap */}
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <div className="glass-card rounded-2xl p-5 space-y-3">
-              <h3 className="text-sm font-semibold text-[#FAF6EE]">Joveo Campaign Strategy</h3>
-              <div className="text-xs leading-relaxed text-[#D6CFC2]">
-                <span className="font-semibold text-[#F3DFA2]">Pay Transparency: </span>
-                {brief.campaign_strategy.pay_transparency_note}
-              </div>
-              <div className="text-xs leading-relaxed text-[#D6CFC2]">
-                <span className="font-semibold text-[#B4D8BA]">Title Optimization: </span>
-                {brief.campaign_strategy.title_optimization}
-              </div>
-              <div className="text-xs leading-relaxed text-[#D6CFC2]">
-                <span className="font-semibold text-[#EAB099]">Ad Bidding Posture: </span>
-                {brief.campaign_strategy.ad_posture}
+          {/* Row 3: Joveo Campaign Playbook (6 cols) + Top Employers & Draft JD Gap (6 cols) */}
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+            <div className="glass-card lg:col-span-6 rounded-2xl p-5 space-y-3">
+              <h3 className="text-sm font-semibold text-[#FAF6EE]">Joveo Campaign Playbook</h3>
+              <div className="space-y-2.5">
+                <div className="rounded-xl border-l-2 border-l-[#E2C275] bg-white/[0.03] px-3.5 py-2.5 text-xs leading-relaxed text-[#D6CFC2]">
+                  <div className="font-mono text-[10px] uppercase tracking-wider text-[#F3DFA2]">
+                    Pay Transparency
+                  </div>
+                  <p className="mt-0.5">{brief.campaign_strategy.pay_transparency_note}</p>
+                </div>
+                <div className="rounded-xl border-l-2 border-l-[#8FB996] bg-white/[0.03] px-3.5 py-2.5 text-xs leading-relaxed text-[#D6CFC2]">
+                  <div className="font-mono text-[10px] uppercase tracking-wider text-[#B4D8BA]">
+                    Title Optimization
+                  </div>
+                  <p className="mt-0.5">{brief.campaign_strategy.title_optimization}</p>
+                </div>
+                <div className="rounded-xl border-l-2 border-l-[#D48C70] bg-white/[0.03] px-3.5 py-2.5 text-xs leading-relaxed text-[#D6CFC2]">
+                  <div className="font-mono text-[10px] uppercase tracking-wider text-[#EAB099]">
+                    Ad Bidding Posture
+                  </div>
+                  <p className="mt-0.5">{brief.campaign_strategy.ad_posture}</p>
+                </div>
               </div>
             </div>
 
-            <div className="glass-card rounded-2xl p-5 space-y-3">
-              <h3 className="text-sm font-semibold text-[#FAF6EE]">Draft JD Gap &amp; Top Employers</h3>
-              {stats.jd_gap ? (
-                <div className="space-y-2">
+            <div className="glass-card lg:col-span-6 rounded-2xl p-5 space-y-4">
+              <div>
+                <h3 className="text-sm font-semibold text-[#FAF6EE] mb-2.5">Top Hiring Employers</h3>
+                {stats.top_employers.length > 0 ? (
+                  <div className="space-y-2">
+                    {(() => {
+                      const maxEmp = Math.max(...stats.top_employers.map((e) => e.count), 1)
+                      return stats.top_employers.map((emp) => (
+                        <div key={emp.company} className="space-y-1">
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="truncate text-[#D6CFC2]">{emp.company}</span>
+                            <span className="font-mono font-semibold text-[#FAF6EE]">
+                              {emp.count} {emp.count === 1 ? 'role' : 'roles'}
+                            </span>
+                          </div>
+                          <div className="h-1.5 w-full rounded-full bg-white/10">
+                            <div
+                              className="h-1.5 rounded-full bg-[#E2C275]/75"
+                              style={{ width: `${Math.round((emp.count / maxEmp) * 100)}%` }}
+                            />
+                          </div>
+                        </div>
+                      ))
+                    })()}
+                  </div>
+                ) : (
+                  <p className="text-xs text-[#8E887E]">Employer names not disclosed.</p>
+                )}
+              </div>
+
+              <div className="border-t border-white/10 pt-3.5">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-[#8E887E] mb-2">
+                  Draft JD Skill Gap Check
+                </h4>
+                {stats.jd_gap ? (
                   <div className="flex flex-wrap gap-1.5">
                     {stats.jd_gap.matched_skills.map((s) => (
                       <span
@@ -382,24 +509,11 @@ export function BriefDashboard({ data }: { data: CompletePayload }) {
                       </span>
                     ))}
                   </div>
-                </div>
-              ) : (
-                <p className="text-xs text-[#8E887E]">
-                  Paste a Draft JD in the search panel to see matched vs. missing top market skills.
-                </p>
-              )}
-              <div className="pt-2 border-t border-white/10">
-                <div className="text-xs font-medium text-[#8E887E] mb-1.5">Top Hiring Employers</div>
-                <div className="flex flex-wrap gap-1.5">
-                  {stats.top_employers.map((emp) => (
-                    <span
-                      key={emp.company}
-                      className="rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-0.5 text-xs text-[#D6CFC2]"
-                    >
-                      {emp.company} <span className="font-mono text-[#8E887E]">({emp.count})</span>
-                    </span>
-                  ))}
-                </div>
+                ) : (
+                  <p className="text-xs text-[#8E887E]">
+                    Paste a Draft JD in the Command Deck to compare matched vs. missing top skills.
+                  </p>
+                )}
               </div>
             </div>
           </div>

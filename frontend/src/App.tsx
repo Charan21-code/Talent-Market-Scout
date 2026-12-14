@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, ChevronUp, Compass, History, Home, Play, RotateCcw, Settings2, Sparkles, Square, X } from 'lucide-react'
+import { AmbientBackground } from './components/AmbientBackground'
 import { BriefDashboard } from './components/BriefDashboard'
 import { LandingPage } from './components/LandingPage'
 import { PipelineTrace } from './components/PipelineTrace'
@@ -241,11 +242,18 @@ export function App() {
     setInterrupt(null)
     setErrorMsg(null)
     setThreadId(null)
+    setRawRequest('')
+    setDraftJd('')
+    setClarifyAnswers({})
+    setPlanTitles('')
+    setPlanLocation('')
+    setPlanSeniority('')
     setIsTimelineFocused(false)
   }
 
   return (
-    <div className="min-h-screen text-[#FAF6EE]">
+    <div className="relative min-h-screen text-[#FAF6EE]">
+      <AmbientBackground />
       {/* Top Navigation Bar */}
       <header className="sticky top-0 z-30 border-b border-white/10 bg-[#09090B]/85 backdrop-blur-xl">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
@@ -310,14 +318,20 @@ export function App() {
       </header>
 
       {view === 'landing' ? (
-        <LandingPage onLaunch={handleLaunchWorkspace} />
+        <div className="relative z-10">
+          <LandingPage onLaunch={handleLaunchWorkspace} />
+        </div>
       ) : (
-        <main className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:px-6 animate-fade-up">
+        <main className="relative z-10 mx-auto max-w-6xl space-y-5 px-4 py-6 sm:px-6 animate-fade-up">
           {/* Full-Width Command Deck + Collapsible Configuration */}
           <form onSubmit={startRun} className="glass-card rounded-2xl p-5 sm:p-6 space-y-4">
             {/* Top Status & Config Toggle Strip */}
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3.5">
               <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                <span className="relative flex h-2 w-2">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#8FB996] opacity-75" />
+                  <span className="relative inline-flex h-2 w-2 rounded-full bg-[#8FB996]" />
+                </span>
                 <span className="font-mono uppercase tracking-wider text-[#E2C275] font-semibold">
                   Scout Command Deck
                 </span>
@@ -620,6 +634,53 @@ export function App() {
 
           {/* Final Market Brief Dashboard */}
           {result && <BriefDashboard data={result} />}
+
+          {/* Workspace Empty-State Gallery */}
+          {!result && !isRunning && events.length === 0 && !interrupt && (
+            <section className="grid grid-cols-1 gap-4 pt-1 md:grid-cols-3">
+              {[
+                {
+                  title: 'Senior Data Analyst, Bangalore',
+                  badge: 'INR Lakhs · Clear',
+                  desc: 'Full market brief with INR Lakhs compensation spread, SQL/Python demand, and evidence IDs.',
+                  currency: 'INR',
+                },
+                {
+                  title: 'Data Analyst, Bangalore',
+                  badge: 'HITL Role-Level Guard',
+                  desc: 'Demonstrates dynamic LangGraph pause asking for target seniority before querying jobs.',
+                  currency: 'INR',
+                },
+                {
+                  title: 'Senior Firmware Engineer, Texas',
+                  badge: 'Hardware · USD',
+                  desc: 'Role-tailored embedded & firmware skill extraction (C++, RTOS, SPI, Zephyr) across Texas.',
+                  currency: 'USD',
+                },
+              ].map((preset) => (
+                <button
+                  key={preset.title}
+                  type="button"
+                  onClick={() => {
+                    setRawRequest(preset.title)
+                    setCurrency(preset.currency)
+                  }}
+                  className="glass-card glass-card-interactive group rounded-2xl p-5 text-left cursor-pointer"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="rounded-md border border-[#E2C275]/25 bg-[#E2C275]/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#F3DFA2]">
+                      {preset.badge}
+                    </span>
+                    <Sparkles className="h-3.5 w-3.5 text-[#8E887E] transition-colors group-hover:text-[#E2C275]" />
+                  </div>
+                  <div className="mt-3 text-sm font-bold text-[#FAF6EE] group-hover:text-[#F3DFA2] transition-colors">
+                    {preset.title}
+                  </div>
+                  <p className="mt-1.5 text-xs leading-relaxed text-[#A8A196]">{preset.desc}</p>
+                </button>
+              ))}
+            </section>
+          )}
         </main>
       )}
     </div>
