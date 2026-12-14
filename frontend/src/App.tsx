@@ -464,6 +464,10 @@ export function App() {
                   </div>
                 )}
 
+                <div className="sm:col-span-2 lg:col-span-6 rounded-lg border border-[#E2C275]/25 bg-[#E2C275]/5 px-3 py-2 text-[11px] text-[#E2C275]">
+                  <strong>Live Deployment Note:</strong> Only <strong>Gemini</strong> and <strong>Groq</strong> have pre-configured server API keys. To use OpenAI, Anthropic, or other providers, enter your own API key above.
+                </div>
+
                 <label className="sm:col-span-2 lg:col-span-6 flex items-center gap-2 pt-1 text-xs text-[#C8C1B4] cursor-pointer">
                   <input
                     type="checkbox"

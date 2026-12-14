@@ -2,6 +2,11 @@
 
 A human-in-the-loop **Talent Market Scout Agent** built with **LangGraph**, **LangChain**, **FastAPI (SSE)**, and **React + TypeScript**. It turns a hiring request into an evidence-backed talent market brief—covering open job volume, compensation bands, top skills, hiring outlook, and Joveo-style programmatic campaign strategy.
 
+## Live Deployed App
+- **URL:** https://talent-market-scout-qjjm.onrender.com/
+- **Available LLM Providers on Live Demo:** Only **Gemini** and **Groq** have pre-configured server API keys on the live deployment. To test other providers (OpenAI, Anthropic, etc.), open **Configure** in the Workspace and paste your own API key.
+- *Note: Hosted on Render's free tier—the first request after inactivity may take ~30–50 seconds to wake up.*
+
 ---
 
 ## Architecture Overview
