@@ -6,6 +6,8 @@ A human-in-the-loop **Talent Market Scout Agent** built with **LangGraph**, **La
 
 ## Architecture Overview
 
+![Talent Market Scout Agent Architecture](docs/architecture.jpg)
+
 ```mermaid
 flowchart TD
     START([User Request + Optional Draft JD]) --> A[intake_and_load_prefs<br/>Load LangGraph Store prefs]

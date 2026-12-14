@@ -2,7 +2,7 @@
 
 from typing import Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class ClarificationCheck(BaseModel):
@@ -14,8 +14,13 @@ class ClarificationCheck(BaseModel):
             "role level/seniority are all clear; False if any is missing or ambiguous."
         )
     )
-    role: str = Field(description="Extracted or inferred job role/title.")
-    location: str = Field(description="Extracted or inferred city/region/country.")
+    role: str = Field(default="", description="Extracted or inferred job role/title.")
+    location: str = Field(default="", description="Extracted or inferred city/region/country.")
+
+    @field_validator("role", "location", mode="before")
+    @classmethod
+    def _coerce_none_to_empty(cls, v: object) -> str:
+        return "" if v is None else str(v)
     seniority: Optional[str] = Field(
         default=None,
         description="Target role level/seniority (e.g., Fresher/Entry, Mid-level, Senior, Lead/Staff).",

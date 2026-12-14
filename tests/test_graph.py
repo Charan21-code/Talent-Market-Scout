@@ -344,6 +344,12 @@ def test_missing_seniority_triggers_clarification(monkeypatch):
     questions = paused["__interrupt__"][0].value["questions"]
     assert any("role level" in q.lower() for q in questions)
 
+    # Coerces null location/role from LLM output to "" without ValidationError
+    parsed = ClarificationCheck.model_validate(
+        {"is_clear": False, "role": "AI Enablement Fellow", "location": None, "questions": ["Which city?"]}
+    )
+    assert parsed.location == ""
+
 
 def test_zero_postings_generates_empty_market_brief(monkeypatch):
     monkeypatch.setattr(
